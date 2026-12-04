@@ -31,8 +31,9 @@ function Root() {
                   Files, one device to another.
                 </h1>
                 <p className="text-base leading-relaxed text-pretty text-muted-foreground">
-                  Direct peer-to-peer when the network allows it, through an encrypted relay when it
-                  doesn't. No account, no storage, no size limit. Open the link on any device.
+                  Always end-to-end encrypted. Direct between devices when the network allows it,
+                  through a relay when it doesn't. No account, no storage, no size limit. Open the
+                  link on any device.
                 </p>
               </div>
             </section>
