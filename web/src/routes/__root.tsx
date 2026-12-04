@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Toaster } from "@/components/ui/toast"
 import { Outlet, createRootRoute, useLocation } from "@tanstack/react-router"
+import { useEffect, useState } from "react"
 
 export const Route = createRootRoute({
   component: Root,
@@ -34,6 +35,7 @@ function Root() {
                   Always end-to-end encrypted. Direct between devices when the network allows it,
                   through a relay when it doesn't. Open this website on any device.
                 </p>
+                <ClientIP />
               </div>
             </section>
           )}
@@ -43,6 +45,23 @@ function Root() {
       </div>
     </Toaster>
   )
+}
+
+/** The visitor's own address, as this server sees it: useful when a relay or NAT is involved. */
+function ClientIP() {
+  const [ip, setIp] = useState("")
+  useEffect(() => {
+    const ctl = new AbortController()
+    fetch("/api/ip", { cache: "no-store", signal: ctl.signal })
+      .then((r) => (r.ok ? (r.json() as Promise<{ ip?: string }>) : null))
+      .then((d) => {
+        if (d?.ip) setIp(d.ip)
+      })
+      .catch(() => {})
+    return () => ctl.abort()
+  }, [])
+  if (!ip) return null
+  return <p className="font-mono text-xs text-muted-foreground">Your IP: {ip}</p>
 }
 
 function NotFound() {

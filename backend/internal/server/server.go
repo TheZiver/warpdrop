@@ -88,6 +88,7 @@ func New(cfg config.Config, spa fs.FS) (*Server, http.Handler) {
 		mux.HandleFunc("GET /relay/{ticket}", s.relay.Handler)
 	}
 	mux.HandleFunc("GET /api/config", s.serveConfig)
+	mux.HandleFunc("GET /api/ip", s.serveIP)
 	mux.HandleFunc("GET /.well-known/assetlinks.json", s.serveAssetLinks)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /", s.serveSPA)
@@ -243,6 +244,13 @@ func (s *Server) serveConfig(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(c); err != nil {
 		slog.Warn("config encode failed", "err", err)
 	}
+}
+
+// serveIP tells the caller its own address, as the server sees it.
+func (s *Server) serveIP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]string{"ip": ClientIP(r, s.cfg.TrustedProxies)})
 }
 
 // serveAssetLinks lets Android verify that this domain's /r/ links belong to the app (Digital Asset Links).
