@@ -38,7 +38,15 @@ export type SenderEvent =
 const MAX_AUTH_FAILURES = 3
 const FALLBACK_CONFIG: AppConfig = {
   v: 2,
-  iceServers: [{ urls: ["stun:stun.l.google.com:19302"] }],
+  iceServers: [
+    {
+      urls: [
+        "stun:stun.l.google.com:19302",
+        "stun:stun1.l.google.com:19302",
+        "stun:stun.cloudflare.com:3478",
+      ],
+    },
+  ],
   relay: true,
   maxReceivers: 10,
 }

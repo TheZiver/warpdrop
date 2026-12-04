@@ -31,7 +31,15 @@ export type ReceiverEvent =
 
 const FALLBACK_CONFIG: AppConfig = {
   v: 2,
-  iceServers: [{ urls: ["stun:stun.l.google.com:19302"] }],
+  iceServers: [
+    {
+      urls: [
+        "stun:stun.l.google.com:19302",
+        "stun:stun1.l.google.com:19302",
+        "stun:stun.cloudflare.com:3478",
+      ],
+    },
+  ],
   relay: true,
   maxReceivers: 10,
 }
@@ -178,17 +186,23 @@ export class ReceiverClient {
   private async establish(resuming: boolean): Promise<Transport> {
     this.status(resuming ? "reconnecting" : "negotiating")
     if (!forceRelay()) {
-      const rtc = new RtcPeer({
-        role: "answerer",
-        iceServers: this.config.iceServers,
-        sendSignal: (p) => this.sig?.send({ t: "signal", to: "sender", payload: p }),
-      })
-      this.rtc = rtc
-      if (resuming) this.sig?.send({ t: "signal", to: "sender", payload: { kind: "restart" } }) // sender builds a fresh offer
-      try {
-        return await rtc.ready
-      } catch {
-        rtc.close()
+      // A fresh peer picks new ports and candidate pairs, so one retry is worth the wait only when no relay can catch us.
+      const attempts = this.config.relay ? 1 : 2
+      for (let i = 0; i < attempts; i++) {
+        const rtc = new RtcPeer({
+          role: "answerer",
+          iceServers: this.config.iceServers,
+          sendSignal: (p) => this.sig?.send({ t: "signal", to: "sender", payload: p }),
+        })
+        this.rtc = rtc
+        // the sender builds a fresh offer; on a retry its first one is already gone
+        if (resuming || i > 0)
+          this.sig?.send({ t: "signal", to: "sender", payload: { kind: "restart" } })
+        try {
+          return await rtc.ready
+        } catch {
+          rtc.close()
+        }
       }
     }
     if (!this.config.relay)

@@ -63,7 +63,7 @@ All optional. Set them in `.env` (compose passes them to the container).
 | `ANDROID_CERT_SHA256`, `ANDROID_PACKAGE` | empty, `com.biohazard786.warpdrop` | Only if you publish your own build of the Android app: its signing-certificate SHA-256 fingerprint(s), comma separated. The server then serves `/.well-known/assetlinks.json` so your share links open the app instead of the browser. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `LOG_FORMAT` | `json` | `json` for production, `text` for plain key=value lines, `color` for tinted local output (no colors when not a terminal). |
-| `STUN_URLS` | Google STUN | STUN servers, comma separated. |
+| `STUN_URLS` | Google (two) + Cloudflare | STUN servers, comma separated. Several give redundancy when one is blocked or slow. |
 | `TURN_URLS`, `TURN_SECRET` | empty | TURN is offered to clients only when **both** are set. |
 
 ### Rate limits

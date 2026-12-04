@@ -37,7 +37,7 @@ func Load() Config {
 		RelayEnabled:      !strings.EqualFold(get("RELAY", "on"), "off"),
 		RelayMaxMbps:      atoi(os.Getenv("RELAY_MAX_MBPS"), 0),
 		RelayMaxConns:     atoi(os.Getenv("RELAY_MAX_CONNS"), 200),
-		STUNURLs:          listOr(os.Getenv("STUN_URLS"), "stun:stun.l.google.com:19302"),
+		STUNURLs:          listOr(os.Getenv("STUN_URLS"), "stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun.cloudflare.com:3478"),
 		TURNURLs:          list(os.Getenv("TURN_URLS")),
 		TURNSecret:        os.Getenv("TURN_SECRET"),
 		RateScale:         scale(os.Getenv("RATE_LIMIT_SCALE")),
@@ -76,7 +76,7 @@ func listOr(s, def string) []string {
 	if l := list(s); len(l) > 0 {
 		return l
 	}
-	return []string{def}
+	return list(def)
 }
 
 // prefixes parses CIDRs or bare IPs; invalid entries are skipped.
