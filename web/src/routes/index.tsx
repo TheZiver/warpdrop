@@ -4,6 +4,7 @@ import { NearbyList } from "@/components/nearby-list"
 import { PeerRow } from "@/components/peer-row"
 import { Section } from "@/components/section"
 import { Share } from "@/components/share-card"
+import { TransferLog } from "@/components/transfer-log"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -47,27 +48,30 @@ function SendPage() {
   useCloseConfirmation(live && (s.mode === "link" || s.peers.length > 0))
   const active = s.phase !== "idle"
   return (
-    <Tabs value={active ? s.mode : tab} onValueChange={(v) => setTab(v as Mode)} className="gap-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <TabsList className="h-10 w-full sm:w-auto">
-          <TabsTrigger value="nearby" disabled={active && s.mode !== "nearby"} className="px-4">
-            <IconRadar2 /> Nearby
-          </TabsTrigger>
-          <TabsTrigger value="link" disabled={active && s.mode !== "link"} className="px-4">
-            <IconLink /> Link
-          </TabsTrigger>
-        </TabsList>
-        {active && (
-          <span className="font-mono text-xs text-muted-foreground">Stop sharing to switch</span>
-        )}
-      </div>
-      <TabsContent value="nearby" className="animate-in fade-in duration-300">
-        <NearbyTab />
-      </TabsContent>
-      <TabsContent value="link" className="animate-in fade-in duration-300">
-        <LinkTab />
-      </TabsContent>
-    </Tabs>
+    <>
+      <Tabs value={active ? s.mode : tab} onValueChange={(v) => setTab(v as Mode)} className="gap-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList className="h-10 w-full sm:w-auto">
+            <TabsTrigger value="nearby" disabled={active && s.mode !== "nearby"} className="px-4">
+              <IconRadar2 /> Nearby
+            </TabsTrigger>
+            <TabsTrigger value="link" disabled={active && s.mode !== "link"} className="px-4">
+              <IconLink /> Link
+            </TabsTrigger>
+          </TabsList>
+          {active && (
+            <span className="font-mono text-xs text-muted-foreground">Stop sharing to switch</span>
+          )}
+        </div>
+        <TabsContent value="nearby" className="animate-in fade-in duration-300">
+          <NearbyTab />
+        </TabsContent>
+        <TabsContent value="link" className="animate-in fade-in duration-300">
+          <LinkTab />
+        </TabsContent>
+      </Tabs>
+      <TransferLog />
+    </>
   )
 }
 

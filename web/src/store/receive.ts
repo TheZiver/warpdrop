@@ -1,5 +1,6 @@
 import { create } from "zustand"
-import { SpeedMeter } from "@/lib/format"
+import { SpeedMeter, formatBytes, formatSpeed } from "@/lib/format"
+import { log, useTransferLog } from "@/lib/transfer-log"
 import type { FileEntry } from "@/transfer/protocol"
 import { ReceiverClient, type ReceiverEvent, type ReceiverStatus } from "@/transfer/receiver"
 import type { TransportView } from "@/transfer/transport"
@@ -31,6 +32,7 @@ let client: ReceiverClient | null = null
 let prefix: number[] = []
 let meter = new SpeedMeter()
 let latest = 0 // latest received byte count, flushed to the store at ~4 Hz
+let lastLog = 0
 let timer: ReturnType<typeof setInterval> | null = null
 
 export const useReceive = create<ReceiveState>((set, get) => {
@@ -42,12 +44,21 @@ export const useReceive = create<ReceiveState>((set, get) => {
     timer ??= setInterval(() => {
       const speed = meter.sample(latest)
       set({ received: latest, speed, eta: meter.eta(get().total - latest) })
+      if (latest > 0 && Date.now() - lastLog >= 1000) {
+        lastLog = Date.now()
+        const total = get().total
+        const pct = total ? Math.floor((latest / total) * 100) : 0
+        log(`Download ${formatBytes(latest)} / ${formatBytes(total)} (${pct}%) ${formatSpeed(speed)}`)
+      }
     }, 250)
   }
 
   const onEvent = (e: ReceiverEvent) => {
     switch (e.t) {
       case "status":
+        log(
+          `${e.status}${e.transport ? ` via ${e.transport.toUpperCase()}` : ""}${e.reason ? ` — ${e.reason}` : ""}`,
+        )
         if (e.status === "done" || e.status === "failed") {
           stopTimer()
           set({ received: e.status === "done" ? get().total : latest, speed: 0, eta: 0 })
@@ -67,15 +78,21 @@ export const useReceive = create<ReceiveState>((set, get) => {
           prefix.push(acc)
           acc += f.size
         }
+        log(
+          `Offer: ${e.files.length} ${e.files.length === 1 ? "file" : "files"} · ${formatBytes(acc)} from ${e.from}`,
+        )
         set({ files: e.files, from: e.from, sas: e.sas, total: acc })
         break
       }
       case "progress":
         latest = (prefix[e.idx] ?? 0) + e.bytes
         break
-      case "file_done":
+      case "file_done": {
+        const f = get().files[e.idx]
+        log(`File done: ${f?.safeName ?? e.idx}`)
         set({ filesDone: get().filesDone + 1 })
         break
+      }
     }
   }
 
@@ -102,6 +119,9 @@ export const useReceive = create<ReceiveState>((set, get) => {
       stopTimer()
       meter = new SpeedMeter()
       latest = 0
+      lastLog = 0
+      useTransferLog.getState().clear()
+      log(`Join room ${roomId}`)
       set({ ...blank, status: "connecting" })
       const c = new ReceiverClient(
         roomId,
@@ -117,6 +137,7 @@ export const useReceive = create<ReceiveState>((set, get) => {
     respond: (accept) => client?.respond(accept),
     cancel: () => client?.cancel(),
     reset() {
+      useTransferLog.getState().clear()
       const old = client
       client = null
       old?.cancel()

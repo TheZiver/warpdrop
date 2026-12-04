@@ -1,7 +1,8 @@
 import { FileList } from "@/components/file-list"
 import { Orb } from "@/components/orb"
 import { Section } from "@/components/section"
-import { TransportBadge } from "@/components/transport-badge"
+import { TransportBadge, TransportNote } from "@/components/transport-badge"
+import { TransferLog } from "@/components/transfer-log"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
@@ -94,6 +95,7 @@ function ReceivePage() {
             Send files instead
           </Link>
         </div>
+        <TransferLog />
       </div>
     )
   }
@@ -117,6 +119,7 @@ function ReceivePage() {
         <Link to="/" className={buttonVariants({ variant: "outline" })}>
           Send files
         </Link>
+        <TransferLog />
       </div>
     )
   }
@@ -156,6 +159,7 @@ function ReceivePage() {
             })}
           </ol>
         </div>
+        <TransferLog />
       </div>
     )
   }
@@ -179,6 +183,7 @@ function ReceivePage() {
           {formatBytes(r.total)} in total
           {r.transport && <TransportBadge transport={r.transport} />}
         </p>
+        {r.transport && <TransportNote transport={r.transport} />}
       </div>
 
       {!offered && (
@@ -274,6 +279,7 @@ function ReceivePage() {
           Cancel
         </Button>
       )}
+      <TransferLog />
     </div>
   )
 }

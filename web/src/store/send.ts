@@ -2,7 +2,8 @@ import { create } from "zustand"
 import { toast } from "@/components/ui/toast"
 import { newFiles } from "@/lib/files"
 import { peerFor } from "@/lib/nearby-status"
-import { SpeedMeter } from "@/lib/format"
+import { SpeedMeter, formatBytes, formatSpeed } from "@/lib/format"
+import { log, useTransferLog } from "@/lib/transfer-log"
 import { type PeerView, SenderRoom, type SenderEvent } from "@/transfer/sender"
 
 export interface PeerRow extends PeerView {
@@ -58,6 +59,7 @@ const revoke = (files: { preview?: string }[]) =>
 let room: SenderRoom | null = null
 let list: File[] = [] // the File objects behind state.files, same order
 const meters = new Map<string, SpeedMeter>()
+const lastLog = new Map<string, number>()
 let pending = new Map<string, PeerView>()
 let timer: ReturnType<typeof setTimeout> | null = null
 const inviteTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -78,6 +80,13 @@ export const useSend = create<SendState>((set, get) => {
         const m = meters.get(id) ?? meters.set(id, new SpeedMeter()).get(id)!
         const speed = v.status === "sending" ? m.sample(v.sent) : 0
         rows.set(id, { ...v, speed, eta: v.status === "sending" ? m.eta(v.total - v.sent) : 0 })
+        if (v.status === "sending" && Date.now() - (lastLog.get(id) ?? 0) >= 1000) {
+          lastLog.set(id, Date.now())
+          const pct = v.total ? Math.floor((v.sent / v.total) * 100) : 0
+          log(
+            `${v.device}: ${formatBytes(v.sent)} / ${formatBytes(v.total)} (${pct}%) ${formatSpeed(speed)}`,
+          )
+        }
       }
       return { peers: [...rows.values()] }
     })
@@ -89,9 +98,11 @@ export const useSend = create<SendState>((set, get) => {
   const onEvent = (e: SenderEvent) => {
     switch (e.t) {
       case "room":
+        log(`Room ${e.roomId} ready`)
         set({ roomId: e.roomId, secret: e.secret })
         break
       case "status":
+        log(`Server ${e.status}${e.error ? `: ${e.error}` : ""}`)
         set({ phase: e.status, error: e.error })
         break
       case "peer": {
@@ -99,6 +110,9 @@ export const useSend = create<SendState>((set, get) => {
         // state changes (not progress ticks) should show immediately
         const prev = get().peers.find((p) => p.id === e.peer.id)
         if (!prev || prev.status !== e.peer.status || prev.transport !== e.peer.transport) {
+          log(
+            `${e.peer.device}: ${e.peer.status}${e.peer.transport ? ` via ${e.peer.transport.toUpperCase()}` : ""}${e.peer.reason ? ` — ${e.peer.reason}` : ""}`,
+          )
           if (prev && e.peer.status === "done")
             toast.add({ type: "success", title: `Sent to ${e.peer.device}` })
           if (timer) clearTimeout(timer)
@@ -106,12 +120,16 @@ export const useSend = create<SendState>((set, get) => {
         } else schedule()
         break
       }
-      case "peer_removed":
+      case "peer_removed": {
+        const gone = get().peers.find((p) => p.id === e.id)
+        if (gone) log(`${gone.device}: left`)
         pending.delete(e.id)
         meters.delete(e.id)
         set((s) => ({ peers: s.peers.filter((p) => p.id !== e.id) }))
         break
+      }
       case "declined":
+        log(`${get().invites[e.deviceId]?.device.name ?? "Device"}: ${e.reason}`)
         setInvite(e.deviceId, e.reason)
         break
     }
@@ -162,7 +180,12 @@ export const useSend = create<SendState>((set, get) => {
       old?.stop()
       pending = new Map()
       meters.clear()
+      lastLog.clear()
       clearInviteTimers()
+      useTransferLog.getState().clear()
+      log(
+        `Sharing ${files.length} ${files.length === 1 ? "file" : "files"} · ${formatBytes(files.reduce((n, f) => n + f.size, 0))}`,
+      )
       set({
         phase: "starting",
         error: undefined,
@@ -238,6 +261,7 @@ export const useSend = create<SendState>((set, get) => {
       set({ phase: "closed" })
     },
     reset() {
+      useTransferLog.getState().clear()
       revoke(get().files)
       const old = room
       room = null
