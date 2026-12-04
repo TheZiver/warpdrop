@@ -7,6 +7,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Toaster } from "@/components/ui/toast"
 import { Outlet, createRootRoute, useLocation } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
+import { publicIPs } from "@/lib/public-ip"
 
 export const Route = createRootRoute({
   component: Root,
@@ -47,21 +48,18 @@ function Root() {
   )
 }
 
-/** The visitor's own address, as this server sees it: useful when a relay or NAT is involved. */
+/** The address a direct peer sees, discovered with the same STUN servers the transfer uses. */
 function ClientIP() {
-  const [ip, setIp] = useState("")
+  const [ips, setIps] = useState<string[]>([])
   useEffect(() => {
     const ctl = new AbortController()
-    fetch("/api/ip", { cache: "no-store", signal: ctl.signal })
-      .then((r) => (r.ok ? (r.json() as Promise<{ ip?: string }>) : null))
-      .then((d) => {
-        if (d?.ip) setIp(d.ip)
-      })
-      .catch(() => {})
+    void publicIPs(ctl.signal).then((found) => {
+      if (!ctl.signal.aborted && found.length > 0) setIps(found)
+    })
     return () => ctl.abort()
   }, [])
-  if (!ip) return null
-  return <p className="font-mono text-xs text-muted-foreground">Your IP: {ip}</p>
+  if (ips.length === 0) return null
+  return <p className="font-mono text-xs text-muted-foreground">Your IP: {ips.join(", ")}</p>
 }
 
 function NotFound() {
