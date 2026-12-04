@@ -238,7 +238,7 @@ function ReceivePage() {
             <IconAlertTriangle />
             <AlertDescription>
               This browser can't stream to disk, so the whole transfer is held in memory. Over 1 GB
-              it may fail; use Chrome, Edge or Firefox, or the CLI.
+              it may fail; use Chrome, Edge or Firefox.
             </AlertDescription>
           </Alert>
         )}

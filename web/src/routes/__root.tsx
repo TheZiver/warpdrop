@@ -4,9 +4,8 @@ import { Pizza } from "@/components/pizza"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { buttonVariants } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { Marker, MarkerContent } from "@/components/ui/marker"
 import { Toaster } from "@/components/ui/toast"
-import { Link, Outlet, createRootRoute, useLocation } from "@tanstack/react-router"
+import { Outlet, createRootRoute, useLocation } from "@tanstack/react-router"
 
 export const Route = createRootRoute({
   component: Root,
@@ -33,8 +32,7 @@ function Root() {
                 </h1>
                 <p className="text-base leading-relaxed text-pretty text-muted-foreground">
                   Direct peer-to-peer when the network allows it, through an encrypted relay when it
-                  doesn't. No account, no storage, no size limit. Open the link on any device, or
-                  use the CLI.
+                  doesn't. No account, no storage, no size limit. Open the link on any device.
                 </p>
               </div>
             </section>
@@ -42,16 +40,6 @@ function Root() {
           <Outlet />
           <NearbyHost />
         </main>
-        <footer className="mx-auto w-full max-w-3xl px-4 pb-8 sm:px-6">
-          <Marker variant="separator" className="font-mono text-xs">
-            <MarkerContent>
-              warpdrop · <Link to="/about">about</Link> ·{" "}
-              <a href="https://github.com/BioHazard786/Warpdrop" target="_blank" rel="noreferrer">
-                open source
-              </a>
-            </MarkerContent>
-          </Marker>
-        </footer>
       </div>
     </Toaster>
   )

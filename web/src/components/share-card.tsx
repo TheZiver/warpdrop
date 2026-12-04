@@ -8,7 +8,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { IconLock } from "@tabler/icons-react"
 import { Fragment } from "react"
 
-/** The live share card: QR, code, link and CLI command. `link` is the full URL, which only the caller knows (web origin vs the app's server). */
+/** The live share card: QR, code and link. `link` is the full URL, which only the caller knows (web origin vs the app's server). */
 export function Share({
   roomId,
   secret,
@@ -56,7 +56,6 @@ export function Share({
                 ))}
               </p>
               <CliBox command={link} prompt={false} />
-              <CliBox command={`warpdrop receive ${code}`} />
             </div>
           </div>
         )}

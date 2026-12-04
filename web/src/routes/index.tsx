@@ -1,4 +1,3 @@
-import { CliBox } from "@/components/cli-box"
 import { Dropzone } from "@/components/dropzone"
 import { FileList } from "@/components/file-list"
 import { NearbyList } from "@/components/nearby-list"
@@ -22,7 +21,6 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useCloseConfirmation } from "@/hooks/use-close-confirmation"
 import { formatBytes } from "@/lib/format"
 import { useIsSending, useSend } from "@/store/send"
@@ -39,22 +37,6 @@ import { createFileRoute } from "@tanstack/react-router"
 import { type ReactNode, useRef, useState } from "react"
 
 export const Route = createFileRoute("/")({ component: SendPage })
-
-const cli = () => ({
-  install: {
-    cmd: `curl -fsSL ${location.origin}/install.sh | bash`,
-    hint: "Installs the warpdrop CLI. It talks to browsers too.",
-  },
-  send: { cmd: "warpdrop send photos.zip", hint: "Prints a code and a link anyone can open here." },
-  nearby: {
-    cmd: "warpdrop send --nearby photos.zip",
-    hint: "Pick a device on the same network from a list. No code, and it shows up under Nearby.",
-  },
-  receive: {
-    cmd: "warpdrop receive <code>",
-    hint: "Takes the code from a browser tab or another terminal.",
-  },
-})
 
 type Mode = "nearby" | "link"
 
@@ -217,35 +199,7 @@ function LinkTab() {
 }
 
 function LinkIdle({ onFiles }: { onFiles: (files: File[]) => void }) {
-  const CLI = cli()
-  const [tab, setTab] = useState<keyof typeof CLI>("install")
-  return (
-    <div className="flex flex-col gap-10">
-      <Dropzone onFiles={onFiles} />
-      <Section
-        title="Terminal"
-        aside={
-          <ToggleGroup
-            variant="outline"
-            size="sm"
-            spacing={0}
-            value={[tab]}
-            onValueChange={(v) => v[0] && setTab(v[0] as keyof typeof CLI)}
-            aria-label="Command"
-          >
-            {Object.keys(CLI).map((k) => (
-              <ToggleGroupItem key={k} value={k} className="font-mono text-xs">
-                {k}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        }
-      >
-        <CliBox command={CLI[tab].cmd} />
-        <p className="text-xs text-muted-foreground">{CLI[tab].hint}</p>
-      </Section>
-    </div>
-  )
+  return <Dropzone onFiles={onFiles} />
 }
 
 function AddFiles({ onFiles }: { onFiles: (files: File[]) => void }) {
