@@ -125,7 +125,7 @@ export function NearbyDevices({
               {connected ? "Looking for devices on this network" : "Not connected"}
             </EmptyTitle>
             <EmptyDescription>
-              Open WarpDrop on another device on the same Wi-Fi and it shows up here. For a
+              Open this page on another device on the same Wi-Fi and it shows up here. For a
               different network, use a link.
             </EmptyDescription>
           </EmptyHeader>
