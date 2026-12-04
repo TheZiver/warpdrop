@@ -3,21 +3,24 @@ import { useEffect, useRef, useState } from "react"
 
 // "ANSI Shadow" glyphs, 6 rows each. The solid layer is derived by blanking every box-drawing character.
 const GLYPHS: Record<string, string[]> = {
-  W: ["██╗    ██╗", "██║    ██║", "██║ █╗ ██║", "██║███╗██║", "╚███╔███╔╝", " ╚══╝╚══╝ "],
-  A: [" █████╗ ", "██╔══██╗", "███████║", "██╔══██║", "██║  ██║", "╚═╝  ╚═╝"],
-  R: ["██████╗ ", "██╔══██╗", "██████╔╝", "██╔══██╗", "██║  ██║", "╚═╝  ╚═╝"],
-  P: ["██████╗ ", "██╔══██╗", "██████╔╝", "██╔═══╝ ", "██║     ", "╚═╝     "],
+  S: ["███████╗", "██╔════╝", "███████╗", "╚════██║", "███████║", "╚══════╝"],
+  E: ["███████╗", "██╔════╝", "█████╗  ", "██╔══╝  ", "███████╗", "╚══════╝"],
+  N: ["███╗   ██╗", "████╗  ██║", "██╔██╗ ██║", "██║╚██╗██║", "██║ ╚████║", "╚═╝  ╚═══╝"],
   D: ["██████╗ ", "██╔══██╗", "██║  ██║", "██║  ██║", "██████╔╝", "╚═════╝ "],
-  O: [" ██████╗ ", "██╔═══██╗", "██║   ██║", "██║   ██║", "╚██████╔╝", " ╚═════╝ "],
+  P: ["██████╗ ", "██╔══██╗", "██████╔╝", "██╔═══╝ ", "██║     ", "╚═╝     "],
+  I: ["██╗", "██║", "██║", "██║", "██║", "╚═╝"],
+  Z: ["███████╗", "╚══███╔╝", "  ███╔╝ ", " ███╔╝  ", "███████╗", "╚══════╝"],
+  A: [" █████╗ ", "██╔══██╗", "███████║", "██╔══██║", "██║  ██║", "╚═╝  ╚═╝"],
+  " ": ["      ", "      ", "      ", "      ", "      ", "      "],
 }
 
 const word = (w: string) =>
   Array.from({ length: 6 }, (_, r) => [...w].map((c) => GLYPHS[c]![r]).join("")).join("\n")
-const SHADOW = word("WARPDROP")
+const SHADOW = word("SEND PIZZA")
 const SOLID = SHADOW.replace(/[^█\n]/g, " ")
 
 const SIZE =
-  "text-[8.5px] sm:text-[11px] md:text-[12.5px] lg:text-[14px] tracking-[-1px] leading-[125%] font-mono whitespace-pre select-none"
+  "text-[clamp(6px,1.85vw,14px)] tracking-[-0.5px] sm:tracking-[-1px] leading-[125%] font-mono whitespace-pre select-none"
 
 /** Typewriter-reveal ASCII wordmark. All timers and frames are cancelled on unmount. */
 export function AsciiLogo({
@@ -70,18 +73,18 @@ export function AsciiLogo({
     <div
       className={cn("relative max-w-full overflow-hidden", className)}
       role="img"
-      aria-label="Warpdrop"
+      aria-label="Send Pizza"
     >
       <pre aria-hidden className={cn(SIZE, "invisible")}>
         {SHADOW}
       </pre>
-      <pre aria-hidden className={cn(SIZE, "absolute top-0 left-0 text-muted-foreground")}>
+      <pre aria-hidden className={cn(SIZE, "absolute top-0 left-0 text-pizza-crust/60")}>
         {SHADOW}
       </pre>
-      <pre aria-hidden className={cn(SIZE, "absolute top-0 left-0 text-foreground")}>
+      <pre aria-hidden className={cn(SIZE, "absolute top-0 left-0 text-pizza-tomato")}>
         {text}
         {typing && (
-          <span className="ml-px inline-block h-[1em] w-[0.8em] animate-pulse bg-muted-foreground/80 align-middle" />
+          <span className="ml-px inline-block h-[1em] w-[0.8em] animate-pulse bg-pizza-cheese align-middle" />
         )}
       </pre>
     </div>

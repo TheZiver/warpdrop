@@ -1,5 +1,6 @@
 import { AsciiLogo } from "@/components/ascii-logo"
 import { NearbyHost } from "@/components/nearby-host"
+import { Pizza } from "@/components/pizza"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { buttonVariants } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -27,6 +28,7 @@ function Root() {
               <AsciiLogo />
               <div className="flex flex-col gap-2">
                 <h1 className="font-serif text-2xl tracking-tight text-balance sm:text-3xl">
+                  <Pizza className="mr-1.5 -mt-1 inline-block size-6 sm:size-7" />
                   Files, straight from your device to theirs.
                 </h1>
                 <p className="text-base leading-relaxed text-pretty text-muted-foreground">

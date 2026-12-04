@@ -6,10 +6,10 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
+import { Pizza } from "@/components/pizza"
 import { Kbd } from "@/components/ui/kbd"
 import { toast } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
-import { IconArrowUp } from "@tabler/icons-react"
 import { useRef, useState } from "react"
 
 /** Dashed drop target; the whole thing is a <label> so it works with keyboard and screen readers too. */
@@ -42,8 +42,8 @@ export function Dropzone({
       }
       className={cn(
         "group/drop relative flex cursor-pointer rounded-2xl border-2 border-dashed border-input transition-colors",
-        "hover:border-ring hover:bg-muted/40 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
-        "data-over:border-foreground data-over:bg-muted/60",
+        "hover:border-pizza-crust hover:bg-pizza-cheese/10 focus-within:border-pizza-crust focus-within:ring-3 focus-within:ring-pizza-cheese/40",
+        "data-over:border-pizza-tomato data-over:bg-pizza-tomato/10",
         compact ? "min-h-40" : "min-h-64",
       )}
       onDragEnter={(e) => {
@@ -76,9 +76,9 @@ export function Dropzone({
         <EmptyHeader>
           <EmptyMedia
             variant="icon"
-            className="size-11 rounded-xl transition-transform group-hover/drop:-translate-y-0.5 group-data-over/drop:-translate-y-1 group-data-over/drop:bg-foreground group-data-over/drop:text-background"
+            className="size-11 rounded-xl transition-transform group-hover/drop:-translate-y-0.5 group-data-over/drop:-translate-y-1 group-data-over/drop:bg-pizza-tomato group-data-over/drop:text-primary-foreground"
           >
-            <IconArrowUp className="size-5" />
+            <Pizza className="size-6" />
           </EmptyMedia>
           <EmptyTitle className="text-base">
             {over ? "Release to send" : "Drop files to send"}

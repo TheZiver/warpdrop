@@ -27,7 +27,11 @@ export function Share({
       <div className="relative isolate overflow-hidden rounded-3xl border bg-card text-card-foreground">
         {/* the link is live: a slow field behind the code, faded toward the QR so it never fights the text */}
         <div className="pointer-events-none absolute inset-0 -z-10 opacity-35 mask-l-from-50% dark:opacity-80 mask-l-to-100%">
-          <FluxLines lightMode={theme === "light"} speed={0.3} />
+          <FluxLines
+            colors={["#e23b2e", "#f2682a", "#f5a623", "#ffe9b8", "#6a994e", "#c1440e", "#6b1d12"]}
+            lightMode={theme === "light"}
+            speed={0.3}
+          />
         </div>
         {!code ? (
           <Marker role="status" className="justify-center py-24">
