@@ -32,8 +32,7 @@ function Root() {
                 </h1>
                 <p className="text-base leading-relaxed text-pretty text-muted-foreground">
                   Always end-to-end encrypted. Direct between devices when the network allows it,
-                  through a relay when it doesn't. No account, no storage, no size limit. Open the
-                  link on any device.
+                  through a relay when it doesn't. Open this website on any device.
                 </p>
               </div>
             </section>
