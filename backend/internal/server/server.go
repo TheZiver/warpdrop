@@ -246,11 +246,18 @@ func (s *Server) serveConfig(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// serveIP tells the caller its own address, as the server sees it.
+// serveIP tells the caller its own address and country, as the server sees them.
 func (s *Server) serveIP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(map[string]string{"ip": ClientIP(r, s.cfg.TrustedProxies)})
+	country := strings.ToUpper(strings.TrimSpace(r.Header.Get("CF-IPCountry")))
+	if country == "XX" || country == "T1" {
+		country = "" // unknown, or Tor
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"ip":      ClientIP(r, s.cfg.TrustedProxies),
+		"country": country,
+	})
 }
 
 // serveAssetLinks lets Android verify that this domain's /r/ links belong to the app (Digital Asset Links).

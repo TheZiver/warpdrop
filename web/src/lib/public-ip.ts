@@ -4,11 +4,17 @@ export function srflxAddress(candidate: string): string | undefined {
   return candidate.split(" ")[4]?.replace(/^::ffff:/, "")
 }
 
+export interface PublicAddress {
+  ips: string[]
+  /** ISO 3166-1 alpha-2 code, when the server sits behind a geolocating edge (Cloudflare). */
+  country?: string
+}
+
 /**
  * What another device sees when it connects directly: the browser asks STUN for its public
- * address. Falls back to the server's view of the connection (which is loopback on localhost).
+ * address. The server's view is the fallback (and supplies the country).
  */
-export async function publicIPs(signal?: AbortSignal): Promise<string[]> {
+export async function publicAddress(signal?: AbortSignal): Promise<PublicAddress> {
   const found = new Set<string>()
   let pc: RTCPeerConnection | undefined
   try {
@@ -43,14 +49,18 @@ export async function publicIPs(signal?: AbortSignal): Promise<string[]> {
   } finally {
     pc?.close()
   }
-  if (found.size > 0) return [...found]
+
+  let server: { ip?: string; country?: string } | null = null
   try {
-    const d = (await fetch("/api/ip", { cache: "no-store", signal }).then((r) => r.json())) as {
+    server = (await fetch("/api/ip", { cache: "no-store", signal }).then((r) => r.json())) as {
       ip?: string
+      country?: string
     }
-    // loopback is not what another device would see
-    return d.ip && d.ip !== "::1" && d.ip !== "127.0.0.1" ? [d.ip] : []
   } catch {
-    return []
+    // the country is a nice-to-have; the IP above still stands
   }
+  const serverIP =
+    server?.ip && server.ip !== "::1" && server.ip !== "127.0.0.1" ? server.ip : ""
+  const ips = found.size > 0 ? [...found] : serverIP ? [serverIP] : []
+  return { ips, country: server?.country || undefined }
 }

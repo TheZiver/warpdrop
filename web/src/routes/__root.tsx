@@ -7,7 +7,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Toaster } from "@/components/ui/toast"
 import { Outlet, createRootRoute, useLocation } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
-import { publicIPs } from "@/lib/public-ip"
+import { type PublicAddress, publicAddress } from "@/lib/public-ip"
 
 export const Route = createRootRoute({
   component: Root,
@@ -50,16 +50,31 @@ function Root() {
 
 /** The address a direct peer sees, discovered with the same STUN servers the transfer uses. */
 function ClientIP() {
-  const [ips, setIps] = useState<string[]>([])
+  const [seen, setSeen] = useState<PublicAddress | null>(null)
   useEffect(() => {
     const ctl = new AbortController()
-    void publicIPs(ctl.signal).then((found) => {
-      if (!ctl.signal.aborted && found.length > 0) setIps(found)
+    void publicAddress(ctl.signal).then((found) => {
+      if (!ctl.signal.aborted && found.ips.length > 0) setSeen(found)
     })
     return () => ctl.abort()
   }, [])
-  if (ips.length === 0) return null
-  return <p className="font-mono text-xs text-muted-foreground">Your IP: {ips.join(", ")}</p>
+  if (!seen) return null
+  const country = seen.country ? countryName(seen.country) : ""
+  return (
+    <p className="font-mono text-xs text-muted-foreground">
+      Your IP: {seen.ips.join(", ")}
+      {country && ` · ${country}`}
+    </p>
+  )
+}
+
+/** "LT" to "Lithuania" without shipping a country table. */
+function countryName(code: string) {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code
+  } catch {
+    return code
+  }
 }
 
 function NotFound() {
