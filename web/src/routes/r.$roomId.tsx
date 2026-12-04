@@ -1,7 +1,7 @@
 import { FileList } from "@/components/file-list"
 import { Orb } from "@/components/orb"
 import { Section } from "@/components/section"
-import { TransportBadge } from "@/components/transport-badge"
+import { TransportBadge, TransportNote } from "@/components/transport-badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
@@ -34,6 +34,8 @@ const STEPS = [
   ["negotiating", "Finding a route to the sender"],
   ["authenticating", "Verifying the secret"],
 ] as const
+
+const AUTO_ACCEPT_SECONDS = 10
 
 function ReceivePage() {
   const { roomId } = Route.useParams()
@@ -179,6 +181,7 @@ function ReceivePage() {
           {formatBytes(r.total)} in total
           {r.transport && <TransportBadge transport={r.transport} />}
         </p>
+        {r.transport && <TransportNote transport={r.transport} />}
       </div>
 
       {!offered && (
@@ -266,14 +269,39 @@ function ReceivePage() {
           </CardFooter>
         </Card>
       ) : offered ? (
-        <div className="flex flex-wrap gap-2">
-          <OfferActions respond={r.respond} />
+        <div className="flex flex-col gap-3">
+          <AutoAccept onAccept={() => r.respond(true)} />
+          <div className="flex flex-wrap gap-2">
+            <OfferActions respond={r.respond} />
+          </div>
         </div>
       ) : (
         <Button variant="destructive" className="self-start" onClick={r.cancel}>
           Cancel
         </Button>
       )}
+    </div>
+  )
+}
+
+/** Link transfers download on their own after a short countdown; nearby keeps the manual code check. */
+function AutoAccept({ onAccept }: { onAccept: () => void }) {
+  const [left, setLeft] = useState(AUTO_ACCEPT_SECONDS)
+  useEffect(() => {
+    if (left <= 0) return onAccept()
+    const t = setTimeout(() => setLeft((n) => n - 1), 1000)
+    return () => clearTimeout(t)
+  }, [left, onAccept])
+  return (
+    <div className="flex flex-col gap-2" role="status" aria-live="polite">
+      <p className="text-sm text-muted-foreground">
+        Downloading automatically in{" "}
+        <span className="font-mono font-medium text-foreground tabular-nums">{left}s</span>
+      </p>
+      <Progress
+        value={(left / AUTO_ACCEPT_SECONDS) * 100}
+        aria-label="Auto-download countdown"
+      />
     </div>
   )
 }
