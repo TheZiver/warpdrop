@@ -14,9 +14,40 @@ export function isSignalPayload(p: unknown): p is SignalPayload {
   return k === "candidate" || k === "restart"
 }
 
+/** Which path the selected candidate pair uses. A relay on either end means TURN carries the bytes. */
+export async function selectedPath(pc: RTCPeerConnection): Promise<"p2p" | "turn"> {
+  try {
+    const stats = await pc.getStats()
+    let pair: RTCIceCandidatePairStats | undefined
+    stats.forEach((s) => {
+      if (s.type === "transport" && s.selectedCandidatePairId)
+        pair = stats.get(s.selectedCandidatePairId) as RTCIceCandidatePairStats
+    })
+    if (!pair)
+      stats.forEach((s) => {
+        const p = s as RTCIceCandidatePairStats & { nominated?: boolean; selected?: boolean }
+        if (
+          !pair &&
+          p.type === "candidate-pair" &&
+          p.state === "succeeded" &&
+          (p.nominated || p.selected)
+        )
+          pair = p
+      })
+    if (!pair) return "p2p"
+    const local = stats.get(pair.localCandidateId) as { candidateType?: string } | undefined
+    const remote = stats.get(pair.remoteCandidateId) as { candidateType?: string } | undefined
+    return local?.candidateType === "relay" || remote?.candidateType === "relay" ? "turn" : "p2p"
+  } catch {
+    return "p2p" // no stats support: ICE did connect, so treat it as direct
+  }
+}
+
 /** RTCDataChannel as a Transport. Fingerprints come from the negotiated SDP so the handshake binds to this DTLS session. */
 export class RtcTransport implements Transport {
   readonly kind = "rtc" as const
+  /** Whether the selected pair is direct or goes through TURN. */
+  readonly path: Promise<"p2p" | "turn">
   readonly maxMessage: number
   onframe: ((f: Wire) => void) | null = null
   onclose: (() => void) | null = null
@@ -28,6 +59,7 @@ export class RtcTransport implements Transport {
   constructor(pc: RTCPeerConnection, dc: RTCDataChannel) {
     this.pc = pc
     this.dc = dc
+    this.path = selectedPath(pc)
     const m = pc.sctp?.maxMessageSize
     this.maxMessage = Math.min(CHUNK_SIZE, Number.isFinite(m) && m! >= 16 * 1024 ? m! : 64 * 1024)
     dc.binaryType = "arraybuffer"

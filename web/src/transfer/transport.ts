@@ -2,9 +2,14 @@ import { CHUNK_SIZE } from "./protocol"
 
 export type Wire = string | Uint8Array
 
+/** How the bytes reach the other device, as labelled in the UI. */
+export type TransportView = "p2p" | "turn" | "relay"
+
 /** An ordered, reliable channel carrying text and binary frames. Implementations: RTC data channel, WS relay, in-memory. */
 export interface Transport {
   readonly kind: "rtc" | "relay" | "memory"
+  /** RTC only: the path ICE actually picked. Resolves once a candidate pair is selected. */
+  readonly path?: Promise<"p2p" | "turn">
   /** Largest binary frame this transport can carry. */
   readonly maxMessage: number
   /** Bytes queued but not yet on the wire. */

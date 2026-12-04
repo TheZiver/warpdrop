@@ -3,14 +3,14 @@ import { MAX_FILES, MAX_MANIFEST_BYTES } from "./protocol"
 import { RtcPeer, isSignalPayload } from "./rtc"
 import { RelayTransport } from "./relay-transport"
 import { type FileSource, SenderSession } from "./session"
-import type { Transport } from "./transport"
+import type { Transport, TransportView } from "./transport"
 import { type AppConfig, type ServerMsg, Signaling, fetchConfig, wsUrl } from "./signaling"
 import { generateSecret } from "./words"
 
 export interface PeerView {
   id: string
   device: string
-  transport: "rtc" | "relay" | null
+  transport: TransportView | null
   status: "connecting" | "authenticating" | "waiting" | "sending" | "done" | "failed"
   /** Why it failed, human readable. */
   reason?: string
@@ -343,7 +343,11 @@ class PeerLink {
     })
     this.session = session
     this.unregister = registerTransport(() => t.close())
-    this.update({ transport: t.kind === "relay" ? "relay" : "rtc", status: "authenticating" })
+    this.update({ transport: t.kind === "relay" ? "relay" : null, status: "authenticating" })
+    if (t.path)
+      void t.path.then((p) => {
+        if (!this.disposed && this.transport === t) this.update({ transport: p })
+      })
     void session.run().then((r) => {
       if (this.session !== session || this.disposed) return // superseded by a newer transport
       this.unregister?.()

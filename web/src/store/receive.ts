@@ -2,12 +2,13 @@ import { create } from "zustand"
 import { SpeedMeter } from "@/lib/format"
 import type { FileEntry } from "@/transfer/protocol"
 import { ReceiverClient, type ReceiverEvent, type ReceiverStatus } from "@/transfer/receiver"
+import type { TransportView } from "@/transfer/transport"
 
 export type OfferedFile = FileEntry & { safeName: string }
 
 interface ReceiveState {
   status: ReceiverStatus | "idle"
-  transport?: "rtc" | "relay"
+  transport?: TransportView
   reason?: string
   code?: string
   files: OfferedFile[]

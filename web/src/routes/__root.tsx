@@ -29,10 +29,12 @@ function Root() {
               <div className="flex flex-col gap-2">
                 <h1 className="font-serif text-2xl tracking-tight text-balance sm:text-3xl">
                   <Pizza className="mr-1.5 -mt-1 inline-block size-6 sm:size-7" />
-                  Files, straight from your device to theirs.
+                  Files, one device to another.
                 </h1>
                 <p className="text-base leading-relaxed text-pretty text-muted-foreground">
-                  No upload, no account, no size limit. Open the link on any device, or use the CLI.
+                  Direct peer-to-peer when the network allows it, through an encrypted relay when it
+                  doesn't. No account, no storage, no size limit. Open the link on any device, or
+                  use the CLI.
                 </p>
               </div>
             </section>

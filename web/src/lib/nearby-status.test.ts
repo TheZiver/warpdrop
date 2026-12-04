@@ -11,7 +11,7 @@ const peer = (id: string, status: PeerRow["status"], extra: Partial<PeerRow> = {
   id,
   device: "Pixel on Android",
   invited: "d1",
-  transport: "rtc",
+  transport: "p2p",
   status,
   sent: 0,
   total: 100,

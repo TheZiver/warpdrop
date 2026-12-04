@@ -5,7 +5,7 @@ import { RtcPeer, isSignalPayload } from "./rtc"
 import { RelayTransport } from "./relay-transport"
 import { ReceiveState, ReceiverSession } from "./session"
 import { type AppConfig, type ServerMsg, Signaling, fetchConfig, wsUrl } from "./signaling"
-import type { Transport } from "./transport"
+import type { Transport, TransportView } from "./transport"
 
 export type ReceiverStatus =
   | "connecting" // signaling
@@ -21,7 +21,7 @@ export type ReceiverEvent =
   | {
       t: "status"
       status: ReceiverStatus
-      transport?: "rtc" | "relay"
+      transport?: TransportView
       reason?: string
       code?: string
     }
@@ -77,6 +77,7 @@ export class ReceiverClient {
   private ticket: ((t: string | null) => void) | null = null
   private attempt = 0
   private ended = false
+  private current: ReceiverStatus = "connecting"
 
   /** An empty `secret` with an invite `ticket` is a nearby transfer: no words, both screens show a code instead. */
   constructor(roomId: string, secret: string, emit: (e: ReceiverEvent) => void, ticket = "") {
@@ -116,8 +117,9 @@ export class ReceiverClient {
 
   private status(
     status: ReceiverStatus,
-    extra: { transport?: "rtc" | "relay"; reason?: string; code?: string } = {},
+    extra: { transport?: TransportView; reason?: string; code?: string } = {},
   ) {
+    this.current = status
     if (!this.ended) this.emit({ t: "status", status, ...extra })
   }
 
@@ -227,7 +229,11 @@ export class ReceiverClient {
       const t = await this.establish(resuming)
       this.transport = t
       const unregister = registerTransport(() => t.close())
-      this.status("authenticating", { transport: t.kind === "relay" ? "relay" : "rtc" })
+      this.status("authenticating", { transport: t.kind === "relay" ? "relay" : undefined })
+      if (t.path)
+        void t.path.then((p) => {
+          if (this.transport === t) this.status(this.current, { transport: p })
+        })
       const session = new ReceiverSession({
         transport: t,
         roomId: this.roomId,
@@ -241,7 +247,7 @@ export class ReceiverClient {
           return new Promise<boolean>((resolve) => {
             this.decide = (accept) => {
               if (accept)
-                this.status("receiving", { transport: t.kind === "relay" ? "relay" : "rtc" })
+                this.status("receiving", { transport: t.kind === "relay" ? "relay" : undefined })
               resolve(accept)
             }
           })
@@ -253,7 +259,7 @@ export class ReceiverClient {
       })
       this.session = session
       const progressOnce = () =>
-        this.status("receiving", { transport: t.kind === "relay" ? "relay" : "rtc" })
+        this.status("receiving", { transport: t.kind === "relay" ? "relay" : undefined })
       if (this.state.accepted) progressOnce()
       const r = await session.run()
       unregister()
