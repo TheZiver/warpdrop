@@ -64,7 +64,9 @@ All optional. Set them in `.env` (compose passes them to the container).
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `LOG_FORMAT` | `json` | `json` for production, `text` for plain key=value lines, `color` for tinted local output (no colors when not a terminal). |
 | `STUN_URLS` | Google (two) + Cloudflare | STUN servers, comma separated. Several give redundancy when one is blocked or slow. |
-| `TURN_URLS`, `TURN_SECRET` | empty | TURN is offered to clients only when **both** are set. |
+| `TURN_URLS`, `TURN_SECRET` | empty | Self-hosted (coturn) TURN. Offered to clients only when **both** are set. |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | empty | Cloudflare Realtime TURN. The server mints short-lived credentials; wins over coturn when both are set. |
+| `TURN_BUDGET_GB`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | empty | Optional Cloudflare TURN egress cap in GB over a rolling 30-day window. Needs an API token with Account Analytics read; the server stops TURN at 95% and falls back to the relay. |
 
 ### Rate limits
 
@@ -96,6 +98,37 @@ Only let Cloudflare (or your proxy) reach the origin, or anyone could forge `X-F
 ## 4. TURN (optional)
 
 You usually don't need it: when a direct connection fails, WarpDrop automatically relays through the app itself, with the same end-to-end encryption. Run TURN only if you want to keep transfers peer-to-peer across strict NATs, or to take relay bandwidth off the app server.
+
+### Cloudflare Realtime TURN
+
+No coturn, no open ports. Create a TURN key and let the server mint short-lived credentials:
+
+1. In the Cloudflare dashboard go to **Realtime > TURN Server** and create a key. Save the **key ID** and **secret** (the secret is shown once). From the CLI: `npx cf realtime turn keys create --name production`.
+2. Create an API token with **Account Analytics: Read** (My Profile > API Tokens). Note your account ID from the dashboard URL or the account overview.
+3. In `.env`:
+   ```
+   TURN_KEY_ID=<the key id>
+   TURN_KEY_API_TOKEN=<the key secret>
+   TURN_BUDGET_GB=1000
+   CLOUDFLARE_ACCOUNT_ID=<your account id>
+   CLOUDFLARE_API_TOKEN=<the analytics token>
+   ```
+4. `docker compose up -d`
+5. Check `/about` shows `TURN server: on`.
+
+The server calls Cloudflare's `generate-ice-servers` endpoint, caches the result for half the credential TTL, and gives each client the short-lived `iceServers`. Cloudflare lists TURN on UDP/TCP 3478, TLS 5349, and also 443/80 for networks that block the usual ports.
+
+**Egress budget guard.** With `TURN_BUDGET_GB` set, the server polls Cloudflare's TURN analytics every 30 seconds and sums account-wide TURN egress over a rolling 30-day window, matching Cloudflare's 30-day billing period. At 95% of the budget it stops issuing credentials, revokes every credential it issued, and falls back to the built-in relay. It stays off until the older usage falls out of the window. The 5% margin covers the analytics delay and the poll interval: a 1 TB budget stops at 950 GB, leaving room for roughly a minute of traffic even at multi-gigabit speeds. If the budget is set but the account ID or analytics token is missing, Cloudflare TURN is disabled and an error is logged rather than running unmetered. `TURN_BUDGET_GB=0` disables the guard.
+
+This is best-effort, not a Cloudflare-side hard cap: Cloudflare has no spending limit for Realtime TURN, analytics can lag about 30 seconds, and traffic already in flight can briefly exceed the threshold before the revoke takes effect. A graceful shutdown revokes everything, but after a crash the previous process's credentials remain valid until their TTL (24 hours by default). The margin makes an overage very unlikely, but only not using Cloudflare TURN guarantees none.
+
+Pricing: 1 TB/month free (shared with Cloudflare's SFU), then $0.05/GB egress; STUN is free. Because `/api/config` is unauthenticated, anyone who can reach it can mint credentials — the same is true of the built-in relay. The cache limits API calls, not relay usage; watch the Cloudflare analytics if the instance is public.
+
+If an unexpected bill is unacceptable, do not set `TURN_KEY_ID`/`TURN_KEY_API_TOKEN`: leave the built-in relay on (`RELAY=on`, the default) and strict NATs are handled through your own server instead.
+
+Cloudflare wins if both it and coturn are configured.
+
+### Self-hosted coturn
 
 1. Pick a secret: `openssl rand -hex 32`.
 2. In `.env`:

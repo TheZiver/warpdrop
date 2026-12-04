@@ -374,6 +374,32 @@ func TestSPAAndConfig(t *testing.T) {
 	}
 }
 
+func TestCloudflareBudgetNeedsAnalytics(t *testing.T) {
+	e := setup(t, func(c *config.Config) {
+		c.TURNKeyID = "key"
+		c.TURNKeyToken = "secret"
+		c.TURNBudgetGB = 1000 // no account id / analytics token
+	})
+	resp, err := http.Get(e.ts.URL + "/api/config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var cfg struct {
+		ICEServers []struct{ URLs []string } `json:"iceServers"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range cfg.ICEServers {
+		for _, u := range s.URLs {
+			if strings.HasPrefix(u, "turn:") || strings.HasPrefix(u, "turns:") {
+				t.Fatalf("TURN must stay off when the budget has no analytics credentials: %+v", cfg)
+			}
+		}
+	}
+}
+
 func TestRateLimitScale(t *testing.T) {
 	create := func(e env) (ok int) {
 		for i := 0; i < 30; i++ {

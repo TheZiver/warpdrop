@@ -36,12 +36,19 @@ func TURNCredential(secret, username string) string {
 
 // Build returns the config for one request. TURN servers are included only when both urls and secret are set.
 func Build(stun, turn []string, secret string, relay bool, maxReceivers int, now time.Time) Config {
-	c := Config{V: 2, Relay: relay, MaxReceivers: maxReceivers, ICEServers: []Server{{URLs: stun}}}
+	var extra []Server
 	if len(turn) > 0 && secret != "" {
 		var r [4]byte
 		_, _ = rand.Read(r[:])
 		user := fmt.Sprintf("%d:%s", now.Add(CredentialTTL).Unix(), hex.EncodeToString(r[:]))
-		c.ICEServers = append(c.ICEServers, Server{URLs: turn, Username: user, Credential: TURNCredential(secret, user)})
+		extra = append(extra, Server{URLs: turn, Username: user, Credential: TURNCredential(secret, user)})
 	}
+	return BuildWithServers(stun, extra, relay, maxReceivers)
+}
+
+// BuildWithServers is Build for TURN credentials minted elsewhere, such as Cloudflare Realtime TURN.
+func BuildWithServers(stun []string, turn []Server, relay bool, maxReceivers int) Config {
+	c := Config{V: 2, Relay: relay, MaxReceivers: maxReceivers, ICEServers: []Server{{URLs: stun}}}
+	c.ICEServers = append(c.ICEServers, turn...)
 	return c
 }

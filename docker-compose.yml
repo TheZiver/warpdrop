@@ -25,6 +25,13 @@ services:
       # TURN is used only when BOTH of these are set
       TURN_URLS: ${TURN_URLS:-}
       TURN_SECRET: ${TURN_SECRET:-}
+      # Cloudflare Realtime TURN (alternative to coturn; wins when both are set)
+      TURN_KEY_ID: ${TURN_KEY_ID:-}
+      TURN_KEY_API_TOKEN: ${TURN_KEY_API_TOKEN:-}
+      # Rolling 30-day egress cap in GB; needs account id + an Account Analytics token
+      TURN_BUDGET_GB: ${TURN_BUDGET_GB:-}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
       # Android app: signing-cert SHA-256(s) so share links open the app (served at /.well-known/assetlinks.json)
       ANDROID_PACKAGE: ${ANDROID_PACKAGE:-com.biohazard786.warpdrop}
       ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}

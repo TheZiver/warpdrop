@@ -2,7 +2,9 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -35,18 +37,34 @@ const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src
 	"frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
 
 type Server struct {
-	cfg   config.Config
-	hub   *signaling.Hub
-	relay *relay.Relay
-	conns *ratelimit.Conns
-	lobby *ratelimit.Conns // /ws?lobby=1
-	up    websocket.Upgrader
-	spa   fs.FS
+	cfg        config.Config
+	hub        *signaling.Hub
+	relay      *relay.Relay
+	conns      *ratelimit.Conns
+	lobby      *ratelimit.Conns // /ws?lobby=1
+	up         websocket.Upgrader
+	spa        fs.FS
+	cloudflare *ice.Cloudflare
 }
 
 // New builds the handler. spa may be nil (API only).
 func New(cfg config.Config, spa fs.FS) (*Server, http.Handler) {
 	s := &Server{cfg: cfg, conns: ratelimit.NewConns(maxConnsPerIP), lobby: ratelimit.NewConns(maxLobbyConnsPerIP), spa: spa}
+	if cfg.TURNKeyID != "" && cfg.TURNKeyToken != "" {
+		c := &ice.Cloudflare{KeyID: cfg.TURNKeyID, Token: cfg.TURNKeyToken}
+		if cfg.TURNBudgetGB > 0 {
+			if cfg.CloudflareAccountID == "" || cfg.CloudflareAPIToken == "" {
+				slog.Error("TURN_BUDGET_GB needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN; Cloudflare TURN disabled")
+			} else {
+				c.AccountID, c.APIToken = cfg.CloudflareAccountID, cfg.CloudflareAPIToken
+				c.Budget = int64(cfg.TURNBudgetGB) * 1_000_000_000
+				c.Margin = c.Budget / 20 // 5%, covering the 30s analytics lag and poll interval
+				s.cloudflare = c
+			}
+		} else {
+			s.cloudflare = c
+		}
+	}
 	s.up = websocket.Upgrader{ReadBufferSize: 32 << 10, WriteBufferSize: 32 << 10, CheckOrigin: s.checkOrigin}
 	var tickets signaling.Tickets
 	if cfg.RelayEnabled {
@@ -93,6 +111,35 @@ func (s *Server) Janitor(stop <-chan struct{}) {
 			return
 		}
 	}
+}
+
+// Guard enforces the Cloudflare TURN egress budget until stop is closed.
+func (s *Server) Guard(stop <-chan struct{}) {
+	if s.cloudflare == nil || s.cloudflare.Budget <= 0 {
+		return
+	}
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-t.C:
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if err := s.cloudflare.Enforce(ctx); err != nil && !errors.Is(err, ice.ErrBudget) {
+				slog.Warn("cloudflare turn budget check failed", "err", err)
+			}
+			cancel()
+		case <-stop:
+			return
+		}
+	}
+}
+
+// RevokeTurn revokes any Cloudflare TURN credentials this process issued.
+func (s *Server) RevokeTurn(ctx context.Context) error {
+	if s.cloudflare == nil {
+		return nil
+	}
+	return s.cloudflare.RevokeAll(ctx)
 }
 
 // checkOrigin allows no Origin (CLI), the same host, and ALLOWED_ORIGINS.
@@ -177,8 +224,19 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	c.Serve()
 }
 
-func (s *Server) serveConfig(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) serveConfig(w http.ResponseWriter, r *http.Request) {
 	c := ice.Build(s.cfg.STUNURLs, s.cfg.TURNURLs, s.cfg.TURNSecret, s.relay != nil, signaling.MaxReceivers, time.Now())
+	if s.cloudflare != nil {
+		if turn, err := s.cloudflare.Servers(r.Context()); err != nil {
+			if errors.Is(err, ice.ErrBudget) {
+				slog.Debug("cloudflare turn paused: egress budget reached")
+			} else {
+				slog.Warn("cloudflare turn credentials failed", "err", err) // fall back to coturn, if configured
+			}
+		} else {
+			c = ice.BuildWithServers(s.cfg.STUNURLs, turn, s.relay != nil, signaling.MaxReceivers)
+		}
+	}
 	c.Version = version.Version
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")

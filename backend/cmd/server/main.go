@@ -36,6 +36,7 @@ func main() {
 	s, h := server.New(cfg, web.FS())
 	stop := make(chan struct{})
 	go s.Janitor(stop)
+	go s.Guard(stop)
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort("", cfg.Port),
@@ -50,10 +51,13 @@ func main() {
 		close(stop)
 		sd, c := context.WithTimeout(context.Background(), 10*time.Second)
 		defer c()
+		if err := s.RevokeTurn(sd); err != nil {
+			slog.Warn("cloudflare turn revoke on shutdown failed", "err", err)
+		}
 		_ = srv.Shutdown(sd)
 	}()
 
-	slog.Info("listening", "addr", srv.Addr, "level", cfg.LogLevel, "format", cfg.LogFormat, "relay", cfg.RelayEnabled, "turn", cfg.TURNSecret != "")
+	slog.Info("listening", "addr", srv.Addr, "level", cfg.LogLevel, "format", cfg.LogFormat, "relay", cfg.RelayEnabled, "turn", cfg.TURNSecret != "" || cfg.TURNKeyID != "", "turn_budget_gb", cfg.TURNBudgetGB)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		slog.Error("server failed", "err", err)
 		os.Exit(1)
