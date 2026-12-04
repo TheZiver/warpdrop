@@ -60,7 +60,7 @@ type Mode = "nearby" | "link"
 
 function SendPage() {
   const s = useSend()
-  const [tab, setTab] = useState<Mode>("nearby")
+  const [tab, setTab] = useState<Mode>("link")
   const live = s.phase === "ready" || s.phase === "reconnecting"
   useCloseConfirmation(live && (s.mode === "link" || s.peers.length > 0))
   const active = s.phase !== "idle"
