@@ -53,7 +53,15 @@ function Root() {
           >
             warpdrop
           </a>{" "}
-          + AI :D
+          + AI :D · find more cool stuff at{" "}
+          <a
+            href="https://theziver.com"
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-2 hover:text-foreground"
+          >
+            theziver.com
+          </a>
         </footer>
       </div>
     </Toaster>
