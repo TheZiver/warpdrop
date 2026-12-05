@@ -27,6 +27,7 @@ function Root() {
           {!ownHero && (
             <section className="flex flex-col gap-5">
               <AsciiLogo />
+              <ClientIP />
               <div className="flex flex-col gap-2">
                 <h1 className="font-serif text-2xl tracking-tight text-balance sm:text-3xl">
                   <Pizza className="mr-1.5 -mt-1 inline-block size-6 sm:size-7" />
@@ -36,13 +37,24 @@ function Root() {
                   Always end-to-end encrypted. Direct between devices when the network allows it,
                   through a relay when it doesn't. Open this website on any device.
                 </p>
-                <ClientIP />
               </div>
             </section>
           )}
           <Outlet />
           <NearbyHost />
         </main>
+        <footer className="mx-auto w-full max-w-3xl px-4 pb-6 text-center text-xs text-muted-foreground sm:px-6">
+          made with{" "}
+          <a
+            href="https://github.com/BioHazard786/warpdrop"
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-2 hover:text-foreground"
+          >
+            warpdrop
+          </a>{" "}
+          + AI :D
+        </footer>
       </div>
     </Toaster>
   )
