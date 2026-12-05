@@ -25,7 +25,7 @@ function Root() {
         <ThemeToggle />
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-4 pt-16 pb-16 sm:px-6 sm:pt-20">
           {!ownHero && (
-            <section className="flex flex-col gap-5">
+            <section className="flex flex-col gap-5 rounded border border-pizza-crust/40 p-4">
               <AsciiLogo />
               <ClientIP />
               <div className="flex flex-col gap-2">
