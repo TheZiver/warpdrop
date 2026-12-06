@@ -32,9 +32,11 @@ const (
 	maxLobbyConnsPerIP = 100
 )
 
-const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
-	"img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; " +
-	"frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; " +
+	"style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; " +
+	"connect-src 'self' ws: wss: https://challenges.cloudflare.com; " +
+	"frame-src 'self' https://challenges.cloudflare.com; worker-src 'self'; object-src 'none'; " +
+	"base-uri 'self'; frame-ancestors 'self'"
 
 type Server struct {
 	cfg        config.Config
@@ -43,13 +45,15 @@ type Server struct {
 	conns      *ratelimit.Conns
 	lobby      *ratelimit.Conns // /ws?lobby=1
 	up         websocket.Upgrader
+	verify     *ratelimit.IP
 	spa        fs.FS
 	cloudflare *ice.Cloudflare
 }
 
 // New builds the handler. spa may be nil (API only).
 func New(cfg config.Config, spa fs.FS) (*Server, http.Handler) {
-	s := &Server{cfg: cfg, conns: ratelimit.NewConns(maxConnsPerIP), lobby: ratelimit.NewConns(maxLobbyConnsPerIP), spa: spa}
+	s := &Server{cfg: cfg, conns: ratelimit.NewConns(maxConnsPerIP), lobby: ratelimit.NewConns(maxLobbyConnsPerIP),
+		verify: ratelimit.NewIP(20, 5), spa: spa}
 	if cfg.TURNKeyID != "" && cfg.TURNKeyToken != "" {
 		c := &ice.Cloudflare{KeyID: cfg.TURNKeyID, Token: cfg.TURNKeyToken}
 		if cfg.TURNBudgetGB > 0 {
@@ -88,6 +92,7 @@ func New(cfg config.Config, spa fs.FS) (*Server, http.Handler) {
 		mux.HandleFunc("GET /relay/{ticket}", s.relay.Handler)
 	}
 	mux.HandleFunc("GET /api/config", s.serveConfig)
+	mux.HandleFunc("POST /api/verify", s.serveVerify)
 	mux.HandleFunc("GET /api/ip", s.serveIP)
 	mux.HandleFunc("GET /.well-known/assetlinks.json", s.serveAssetLinks)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
@@ -105,7 +110,7 @@ func (s *Server) Janitor(stop <-chan struct{}) {
 	for {
 		select {
 		case <-t.C:
-			for _, l := range []*ratelimit.IP{s.hub.Create, s.hub.Join, s.hub.Relay, s.hub.Invite, s.hub.Lobby} {
+			for _, l := range []*ratelimit.IP{s.hub.Create, s.hub.Join, s.hub.Relay, s.hub.Invite, s.hub.Lobby, s.verify} {
 				l.Sweep(10 * time.Minute)
 			}
 		case <-stop:
@@ -204,6 +209,11 @@ func ClientIP(r *http.Request, trusted []netip.Prefix) string {
 }
 
 func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
+	// A socket can create rooms, so make the caller prove they are human before the upgrade.
+	if !s.human(r) {
+		http.Error(w, "human check required", http.StatusForbidden)
+		return
+	}
 	ip := ClientIP(r, s.cfg.TrustedProxies)
 	pool, max, lobby := s.conns, maxConnsPerIP, r.URL.Query().Get("lobby") == "1"
 	if lobby {
@@ -239,9 +249,17 @@ func (s *Server) serveConfig(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	c.Version = version.Version
+	payload := struct {
+		ice.Config
+		TurnstileSiteKey string `json:"turnstileSiteKey"`
+		Human            bool   `json:"human"`
+	}{Config: c, Human: s.human(r)}
+	if s.captchaOn() {
+		payload.TurnstileSiteKey = s.cfg.TurnstileSiteKey
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := json.NewEncoder(w).Encode(c); err != nil {
+	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		slog.Warn("config encode failed", "err", err)
 	}
 }

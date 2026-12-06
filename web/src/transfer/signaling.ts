@@ -128,6 +128,9 @@ const configSchema = z.object({
   relay: z.boolean(),
   maxReceivers: z.number(),
   version: z.string().optional(), // the server build; absent on servers older than 2.1
+  // Human check (Turnstile): the key is absent when the server has captcha off.
+  turnstileSiteKey: z.string().optional(),
+  human: z.boolean().optional(),
 })
 export type AppConfig = z.infer<typeof configSchema>
 

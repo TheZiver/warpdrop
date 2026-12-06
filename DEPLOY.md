@@ -67,6 +67,7 @@ All optional. Set them in `.env` (compose passes them to the container).
 | `TURN_URLS`, `TURN_SECRET` | empty | Self-hosted (coturn) TURN. Offered to clients only when **both** are set. |
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | empty | Cloudflare Realtime TURN. The server mints short-lived credentials; wins over coturn when both are set. |
 | `TURN_BUDGET_GB`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | empty | Optional Cloudflare TURN egress cap in GB over a rolling 30-day window. Needs an API token with Account Analytics read; the server stops TURN at 95% and falls back to the relay. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | empty | Cloudflare Turnstile human check. Set **both** to require a challenge before `/ws` (room creation and joins). One pass lasts 12 hours per browser. Leave empty and the site stays open. |
 
 ### Rate limits
 

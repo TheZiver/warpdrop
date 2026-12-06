@@ -1,12 +1,15 @@
 import { AsciiLogo } from "@/components/ascii-logo"
+import { CaptchaGate } from "@/components/captcha-gate"
 import { NearbyHost } from "@/components/nearby-host"
 import { Pizza } from "@/components/pizza"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { buttonVariants } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { Spinner } from "@/components/ui/spinner"
 import { Toaster } from "@/components/ui/toast"
 import { Outlet, createRootRoute, useLocation } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
+import { type CaptchaStatus, captchaStatus } from "@/lib/captcha"
 import { type PublicAddress, publicAddress } from "@/lib/public-ip"
 
 export const Route = createRootRoute({
@@ -19,6 +22,34 @@ function Root() {
   const ownHero = useLocation({
     select: (l) => l.pathname.startsWith("/r/") || l.pathname === "/about",
   })
+  const [captcha, setCaptcha] = useState<CaptchaStatus | null>(null)
+  useEffect(() => {
+    void captchaStatus().then(setCaptcha)
+  }, [])
+  const passed = useCallback(() => setCaptcha((c) => c && { ...c, human: true }), [])
+
+  // Do not mount the app (and its lobby socket) before the signed pass is in place.
+  if (!captcha) {
+    return (
+      <Toaster>
+        <div className="grid min-h-svh place-items-center">
+          <Spinner />
+        </div>
+      </Toaster>
+    )
+  }
+  if (captcha.siteKey && !captcha.human) {
+    return (
+      <Toaster>
+        <div className="flex min-h-svh flex-col">
+          <ThemeToggle />
+          <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-4 py-16 sm:px-6">
+            <CaptchaGate siteKey={captcha.siteKey} onPass={passed} />
+          </main>
+        </div>
+      </Toaster>
+    )
+  }
   return (
     <Toaster>
       <div className="flex min-h-svh flex-col">

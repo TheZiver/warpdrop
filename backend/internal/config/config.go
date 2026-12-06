@@ -34,8 +34,11 @@ type Config struct {
 	// /.well-known/assetlinks.json so share links open the app. Empty = the file is not served.
 	AndroidPackage    string
 	AndroidCertSHA256 []string
-	LogLevel          string // debug|info|warn|error (default info)
-	LogFormat         string // json|text (default json)
+	// Cloudflare Turnstile. When both are set, /ws needs a signed human pass minted by /api/verify.
+	TurnstileSiteKey string
+	TurnstileSecret  string
+	LogLevel         string // debug|info|warn|error (default info)
+	LogFormat        string // json|text (default json)
 }
 
 func Load() Config {
@@ -57,6 +60,8 @@ func Load() Config {
 		RateScale:           scale(os.Getenv("RATE_LIMIT_SCALE")),
 		AndroidPackage:      get("ANDROID_PACKAGE", "com.biohazard786.warpdrop"),
 		AndroidCertSHA256:   list(os.Getenv("ANDROID_CERT_SHA256")),
+		TurnstileSiteKey:    os.Getenv("TURNSTILE_SITE_KEY"),
+		TurnstileSecret:     os.Getenv("TURNSTILE_SECRET"),
 		LogLevel:            get("LOG_LEVEL", "info"),
 		LogFormat:           get("LOG_FORMAT", "json"),
 	}
