@@ -112,8 +112,8 @@ function ClientIP() {
   if (!seen) return null
   const country = seen.country ? countryName(seen.country) : ""
   return (
-    <div className="flex flex-col gap-1 text-xs text-destructive">
-      <p className="font-mono">
+    <div className="flex flex-col gap-1 font-mono text-xs text-destructive">
+      <p>
         Your IP: {seen.ips.join(", ")}
         {country && ` · ${country}`}
       </p>
