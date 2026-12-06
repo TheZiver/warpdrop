@@ -97,10 +97,9 @@ func (s *Server) serveVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// No remoteip: behind Cloudflare WARP (or a misconfigured trusted-proxy list) the resolved
+	// address can be the proxy's ::1, and Turnstile rejects a token whose IP does not match.
 	form := url.Values{"secret": {s.cfg.TurnstileSecret}, "response": {body.Token}}
-	if ip != "" {
-		form.Set("remoteip", ip)
-	}
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, turnstileVerifyURL,
 		strings.NewReader(form.Encode()))
 	if err != nil {
@@ -116,10 +115,12 @@ func (s *Server) serveVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close()
 	var check struct {
-		Success bool `json:"success"`
+		Success    bool     `json:"success"`
+		ErrorCodes []string `json:"error-codes"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(&check)
 	if !check.Success {
+		slog.Warn("turnstile rejected token", "errors", check.ErrorCodes)
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(`{"ok":false}`))
 		return

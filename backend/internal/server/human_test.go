@@ -65,6 +65,9 @@ func TestVerifyDisabled(t *testing.T) {
 func TestVerifyAndSocketGate(t *testing.T) {
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
+		if r.Form.Get("remoteip") != "" {
+			t.Error("remoteip must be omitted: a resolved proxy address makes Turnstile reject the token")
+		}
 		ok := r.Form.Get("secret") == "s3cret" && r.Form.Get("response") == "good"
 		_ = json.NewEncoder(w).Encode(map[string]bool{"success": ok})
 	}))
