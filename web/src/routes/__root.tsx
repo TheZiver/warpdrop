@@ -68,6 +68,9 @@ function Root() {
                   Always end-to-end encrypted. Direct between devices when the network allows it,
                   through a relay when it doesn't. Open this website on any device.
                 </p>
+                <p className="text-xs text-muted-foreground">
+                  For best results, use a Chromium-based browser.
+                </p>
               </div>
             </section>
           )}
@@ -93,7 +96,6 @@ function Root() {
           >
             theziver.com
           </a>
-          <div className="mt-1">For best results, use a Chromium-based browser.</div>
         </footer>
       </div>
     </Toaster>
