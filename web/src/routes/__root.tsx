@@ -102,6 +102,7 @@ function Root() {
 /** The address a direct peer sees, discovered with the same STUN servers the transfer uses. */
 function ClientIP() {
   const [seen, setSeen] = useState<PublicAddress | null>(null)
+  const [show, setShow] = useState(false)
   useEffect(() => {
     const ctl = new AbortController()
     void publicAddress(ctl.signal).then((found) => {
@@ -114,7 +115,15 @@ function ClientIP() {
   return (
     <div className="flex flex-col gap-1 font-mono text-xs text-destructive">
       <p>
-        Your IP: {seen.ips.join(", ")}
+        Your IP:{" "}
+        <button
+          type="button"
+          onClick={() => setShow((v) => !v)}
+          aria-pressed={show}
+          className="cursor-pointer underline underline-offset-2"
+        >
+          {show ? seen.ips.join(", ") : "hidden — click to show"}
+        </button>
         {country && ` · ${country}`}
       </p>
       <p>
