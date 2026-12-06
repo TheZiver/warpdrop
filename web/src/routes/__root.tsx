@@ -112,10 +112,16 @@ function ClientIP() {
   if (!seen) return null
   const country = seen.country ? countryName(seen.country) : ""
   return (
-    <p className="font-mono text-xs text-muted-foreground">
-      Your IP: {seen.ips.join(", ")}
-      {country && ` · ${country}`}
-    </p>
+    <div className="flex flex-col gap-1 text-xs text-destructive">
+      <p className="font-mono">
+        Your IP: {seen.ips.join(", ")}
+        {country && ` · ${country}`}
+      </p>
+      <p>
+        Files transfer directly between browsers, so others might see your IP. If you care about
+        that, just use a VPN lol
+      </p>
+    </div>
   )
 }
 
