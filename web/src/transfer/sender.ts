@@ -1,6 +1,6 @@
 import { deviceName, registerTransport } from "./device"
 import { MAX_FILES, MAX_MANIFEST_BYTES } from "./protocol"
-import { RtcPeer, isSignalPayload } from "./rtc"
+import { RtcPeer, isSignalPayload, withoutTurn } from "./rtc"
 import { RelayTransport } from "./relay-transport"
 import { type FileSource, SenderSession } from "./session"
 import type { Transport, TransportView } from "./transport"
@@ -294,11 +294,11 @@ class PeerLink {
     if (!this.disposed) this.room.emitPeer(this.view)
   }
 
-  startRtc() {
+  startRtc(turn = false) {
     this.rtc?.close()
     const rtc = new RtcPeer({
       role: "offerer",
-      iceServers: this.room.config.iceServers,
+      iceServers: turn ? this.room.config.iceServers : withoutTurn(this.room.config.iceServers),
       sendSignal: (p) => this.room.signal(this.id, p),
     })
     this.rtc = rtc
@@ -310,7 +310,7 @@ class PeerLink {
     if (!isSignalPayload(payload)) return
     if (payload.kind === "restart") {
       this.session = null
-      this.startRtc()
+      this.startRtc(payload.turn === true)
     } else void this.rtc?.onSignal(payload)
   }
 

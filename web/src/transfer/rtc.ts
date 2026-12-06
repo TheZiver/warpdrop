@@ -5,7 +5,7 @@ import type { Transport, Wire } from "./transport"
 export type SignalPayload =
   | { kind: "offer" | "answer"; sdp: string }
   | { kind: "candidate"; candidate: RTCIceCandidateInit | null }
-  | { kind: "restart" }
+  | { kind: "restart"; turn?: boolean }
 
 export function isSignalPayload(p: unknown): p is SignalPayload {
   if (typeof p !== "object" || p === null) return false
@@ -13,6 +13,16 @@ export function isSignalPayload(p: unknown): p is SignalPayload {
   if (k === "offer" || k === "answer") return typeof (p as { sdp?: unknown }).sdp === "string"
   return k === "candidate" || k === "restart"
 }
+
+const TURN_URL = /^turns?:/i
+const urlsOf = (s: RTCIceServer) => (Array.isArray(s.urls) ? s.urls : [s.urls])
+
+/** TURN costs relay bandwidth, so a transfer only spends it after a direct attempt fails. */
+export const hasTurn = (servers: RTCIceServer[]) =>
+  servers.some((s) => urlsOf(s).some((u) => TURN_URL.test(u)))
+
+export const withoutTurn = (servers: RTCIceServer[]) =>
+  servers.filter((s) => urlsOf(s).every((u) => !TURN_URL.test(u)))
 
 /** Which path the selected candidate pair uses. A relay on either end means TURN carries the bytes. */
 export async function selectedPath(pc: RTCPeerConnection): Promise<"p2p" | "turn"> {
@@ -159,7 +169,7 @@ export class RtcPeer {
 
   constructor(o: RtcPeerOptions) {
     this.o = o
-    this.pc = new RTCPeerConnection({ iceServers: o.iceServers })
+    this.pc = new RTCPeerConnection({ iceServers: o.iceServers, iceCandidatePoolSize: 4 })
     this.ready = new Promise((resolve, reject) => {
       const t = setTimeout(() => this.fail(reject, "rtc timeout"), o.timeoutMs ?? 8000)
       const ok = (dc: RTCDataChannel) => {

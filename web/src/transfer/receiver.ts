@@ -1,7 +1,7 @@
 import { deviceName, forceRelay, registerTransport } from "./device"
 import { DownloadSink } from "./download"
 import type { FileEntry } from "./protocol"
-import { RtcPeer, isSignalPayload } from "./rtc"
+import { RtcPeer, hasTurn, isSignalPayload, withoutTurn } from "./rtc"
 import { RelayTransport } from "./relay-transport"
 import { ReceiveState, ReceiverSession } from "./session"
 import { type AppConfig, type ServerMsg, Signaling, fetchConfig, wsUrl } from "./signaling"
@@ -188,18 +188,22 @@ export class ReceiverClient {
   private async establish(resuming: boolean): Promise<Transport> {
     this.status(resuming ? "reconnecting" : "negotiating")
     if (!forceRelay()) {
-      // A fresh peer picks new ports and candidate pairs, so one retry is worth the wait only when no relay can catch us.
-      const attempts = this.config.relay ? 1 : 2
+      // Try direct first; only offer TURN on a retry. A fresh peer picks new ports and candidate
+      // pairs, so a retry is worth the wait even when a relay could catch us.
+      const canTurn = hasTurn(this.config.iceServers)
+      const direct = withoutTurn(this.config.iceServers)
+      const attempts = canTurn ? 2 : this.config.relay ? 1 : 2
       for (let i = 0; i < attempts; i++) {
+        const turn = canTurn && i > 0
         const rtc = new RtcPeer({
           role: "answerer",
-          iceServers: this.config.iceServers,
+          iceServers: turn ? this.config.iceServers : direct,
           sendSignal: (p) => this.sig?.send({ t: "signal", to: "sender", payload: p }),
         })
         this.rtc = rtc
         // the sender builds a fresh offer; on a retry its first one is already gone
         if (resuming || i > 0)
-          this.sig?.send({ t: "signal", to: "sender", payload: { kind: "restart" } })
+          this.sig?.send({ t: "signal", to: "sender", payload: { kind: "restart", turn } })
         try {
           return await rtc.ready
         } catch {
