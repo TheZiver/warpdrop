@@ -122,7 +122,7 @@ function ClientIP() {
           aria-pressed={show}
           className="cursor-pointer underline underline-offset-2"
         >
-          {show ? seen.ips.join(", ") : "hidden — click to show"}
+          {show ? seen.ips.join(", ") : "click to show"}
         </button>
         {country && ` · ${country}`}
       </p>
