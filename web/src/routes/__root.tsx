@@ -124,7 +124,7 @@ function ClientIP() {
         >
           {show ? seen.ips.join(", ") : "click to show"}
         </button>
-        {country && ` · ${country}`}
+        {show && country && ` · ${country}`}
       </p>
       <p>
         Files transfer directly between browsers, so others might see your IP. If you care about
