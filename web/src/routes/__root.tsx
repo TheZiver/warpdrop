@@ -93,6 +93,7 @@ function Root() {
           >
             theziver.com
           </a>
+          <div className="mt-1">For best results, use a Chromium-based browser.</div>
         </footer>
       </div>
     </Toaster>
