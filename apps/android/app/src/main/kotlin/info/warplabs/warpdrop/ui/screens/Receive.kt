@@ -65,7 +65,7 @@ private fun CodeField(onReceive: (String) -> Unit) {
     OutlinedTextField(
         value = code,
         onValueChange = { code = it },
-        placeholder = { Text("4821-amber-otter-kite-moth") },
+        placeholder = { Text("482193-amber-otter-kite-moth") },
         supportingText = { Text("The code or link the sender shared with you") },
         singleLine = true,
         shape = MaterialTheme.shapes.extraLarge,

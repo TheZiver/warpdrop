@@ -58,7 +58,7 @@ var (
 // Share is a parsed share code or link. Secret is empty when the input had none.
 type Share struct{ RoomID, Secret string }
 
-// ParseShare accepts "4821-amber-otter-kite-moth", a full link, or a bare room number.
+// ParseShare accepts "482193-amber-otter-kite-moth", a full link, or a bare room number.
 func ParseShare(input string) (Share, bool) {
 	s := strings.TrimSpace(input)
 	if m := linkRe.FindStringSubmatch(s); m != nil {
