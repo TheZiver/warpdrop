@@ -38,8 +38,11 @@ export const useApp = create<App>(() => ({
 const set = useApp.setState
 const fail = (e: unknown) => toast.add({ type: "error", title: e instanceof Error ? e.message : String(e) })
 
-const upsert = (list: Transfer[], t: Transfer) =>
-  list.some((x) => x.id === t.id) ? list.map((x) => (x.id === t.id ? t : x)) : [t, ...list]
+const upsert = (list: Transfer[], t: Transfer) => {
+  const old = list.find((x) => x.id === t.id)
+  if (old && (old.seq ?? 0) > (t.seq ?? 0)) return list // an older event arrived after a newer one
+  return old ? list.map((x) => (x.id === t.id ? t : x)) : [t, ...list]
+}
 
 /** Start listening to the engine, then load what it already knows. */
 export function init() {

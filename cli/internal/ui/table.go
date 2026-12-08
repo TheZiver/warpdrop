@@ -203,7 +203,7 @@ func RenderTransferSummary(summary TransferSummary) {
 /* -------------------------------------------------------------------------- */
 
 type RoomInfo struct {
-	Code string // "4821-amber-otter-kite-moth"
+	Code string // "482193-amber-otter-kite-moth"
 	Link string
 }
 

@@ -16,6 +16,35 @@ export function downloadMode(): "stream" | "memory" {
   return window.isSecureContext && "serviceWorker" in navigator && !safari ? "stream" : "memory"
 }
 
+/** The whole transfer has to fit in the tab's memory in memory mode. */
+const MEMORY_LIMIT = 1024 ** 3
+
+function saveBlob(name: string, parts: Uint8Array[]) {
+  const url = URL.createObjectURL(new Blob(parts as BlobPart[], { type: "application/octet-stream" }))
+  const a = document.createElement("a")
+  a.href = url
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+/** A Blob-backed sink for browsers where StreamSaver cannot run. */
+function memoryStream(name: string): WritableStream<Uint8Array> {
+  const parts: Uint8Array[] = []
+  let size = 0
+  return new WritableStream<Uint8Array>({
+    write(chunk) {
+      size += chunk.byteLength
+      if (size > MEMORY_LIMIT) throw new Error("This transfer is larger than 1 GB and this browser cannot stream it to disk.")
+      parts.push(chunk.slice())
+    },
+    close: () => saveBlob(name, parts),
+    abort: () => {
+      parts.length = 0
+    },
+  })
+}
+
 /** "a.txt", "a.txt" → "a.txt", "a (1).txt": names inside one zip must be unique. */
 export function uniqueNames(names: string[]): string[] {
   const seen = new Map<string, number>()
@@ -45,19 +74,36 @@ function writerFor(ws: WritableStream<Uint8Array>): FileWriter {
 /** Sink for the browser. One file streams directly; several are zipped on the fly (ZIP64, exact Content-Length). */
 export class DownloadSink implements Sink {
   private files: () => Named[]
+  private mode = downloadMode()
+  private onError?: (e: Error) => void
+  private failed: Error | null = null
   private zip: {
     writers: Promise<ReadableStream<Uint8Array>>[]
     resolvers: ((r: ReadableStream<Uint8Array>) => void)[]
   } | null = null
 
-  constructor(files: () => Named[]) {
+  constructor(files: () => Named[], onError?: (e: Error) => void) {
     this.files = files
+    this.onError = onError
+  }
+
+  private fail(e: unknown) {
+    if (this.failed) return
+    this.failed = e instanceof Error ? e : new Error(String(e))
+    this.onError?.(this.failed)
+  }
+
+  private out(name: string, size: number): WritableStream<Uint8Array> {
+    return this.mode === "memory" ? memoryStream(name) : streamSaver.createWriteStream(name, { size })
   }
 
   async open(file: Named, idx: number): Promise<FileWriter> {
+    if (this.failed) throw this.failed
     const files = this.files()
-    if (files.length === 1)
-      return writerFor(streamSaver.createWriteStream(file.safeName, { size: file.size }))
+    const total = files.reduce((n, f) => n + f.size, 0)
+    if (this.mode === "memory" && total > MEMORY_LIMIT)
+      throw new Error("This transfer is larger than 1 GB and this browser cannot stream it to disk.")
+    if (files.length === 1) return writerFor(this.out(file.safeName, file.size))
     if (!this.zip) this.startZip(files)
     const ts = new TransformStream<Uint8Array, Uint8Array>()
     this.zip!.resolvers[idx]!(ts.readable)
@@ -76,12 +122,10 @@ export class DownloadSink implements Sink {
         yield { name: names[i]!, input: await writers[i]!, size: files[i]!.size }
     }
     const length = predictLength(files.map((f, i) => ({ name: names[i]!, size: f.size })))
-    const out = streamSaver.createWriteStream(`warpdrop-${files.length}-files.zip`, {
-      size: Number(length),
-    })
+    const out = this.out(`warpdrop-${files.length}-files.zip`, Number(length))
     // if any file's stream is aborted, the zip errors and the browser marks the download failed
     makeZip(entries(), { length })
       .pipeTo(out)
-      .catch(() => {})
+      .catch((e) => this.fail(e))
   }
 }

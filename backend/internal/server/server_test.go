@@ -102,8 +102,8 @@ func join(t *testing.T, e env, room string) (*conn, string) {
 func TestSignalRoutingMultipleReceivers(t *testing.T) {
 	e := setup(t, nil)
 	s, room, _ := create(t, e)
-	if len(room) != 4 {
-		t.Fatalf("want 4-digit room, got %q", room)
+	if len(room) != 6 {
+		t.Fatalf("want 6-digit room, got %q", room)
 	}
 	r1, id1 := join(t, e, room)
 	r2, id2 := join(t, e, room)
@@ -478,4 +478,44 @@ func TestLobbyConnectionsHaveTheirOwnPool(t *testing.T) {
 	c.want("nearby_joined")
 	c.send(map[string]any{"t": "create_room", "v": 2}) // and it cannot be used to dodge the transfer cap
 	c.wantErr("bad_request")
+}
+
+func TestStats(t *testing.T) {
+	off := setup(t, nil)
+	resp, err := http.Get(off.ts.URL + "/api/stats")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("without STATS_TOKEN the endpoint must 404, got %d", resp.StatusCode)
+	}
+
+	e := setup(t, func(c *config.Config) { c.StatsToken = "tok" })
+	get := func(h http.Header) (*http.Response, map[string]any) {
+		req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/stats", nil)
+		req.Header = h
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		return r, body
+	}
+	if r, _ := get(nil); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("a missing token must be 401, got %d", r.StatusCode)
+	}
+	h := http.Header{}
+	h.Set("Authorization", "Bearer tok")
+	r, body := get(h)
+	if r.StatusCode != 200 || body["rooms"] != float64(0) {
+		t.Fatalf("stats: %d %v", r.StatusCode, body)
+	}
+	_, room, _ := create(t, e)
+	join(t, e, room)
+	if _, body = get(h); body["rooms"] != float64(1) || body["wsConns"] != float64(2) {
+		t.Fatalf("stats after a create+join: %v", body)
+	}
 }

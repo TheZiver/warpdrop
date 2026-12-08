@@ -82,10 +82,18 @@ func TestVerifyAndSocketGate(t *testing.T) {
 	})
 	wsURL := "ws" + strings.TrimPrefix(e.ts.URL, "http") + "/ws"
 
-	// No pass: the socket is refused before the upgrade.
-	if _, resp, err := websocket.DefaultDialer.Dial(wsURL, nil); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("an unverified socket must be refused (err=%v)", err)
+	// No pass: a browser socket (Origin set) is refused before the upgrade.
+	browser := http.Header{}
+	browser.Set("Origin", e.ts.URL)
+	if _, resp, err := websocket.DefaultDialer.Dial(wsURL, browser); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("an unverified browser socket must be refused (err=%v)", err)
 	}
+	// A native client sends no Origin and is allowed; NATIVE_TOKEN can tighten that.
+	native, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("a native socket must pass the browser challenge: %v", err)
+	}
+	_ = native.Close()
 
 	// A rejected token mints nothing.
 	resp, err := http.Post(e.ts.URL+"/api/verify", "application/json", strings.NewReader(`{"token":"bad"}`))
@@ -137,5 +145,59 @@ func TestVerifyAndSocketGate(t *testing.T) {
 	}
 	if cfg.TurnstileSiteKey != "site" || !cfg.Human {
 		t.Fatalf("config: %+v", cfg)
+	}
+}
+
+func TestNativeTokenAndTurnGate(t *testing.T) {
+	e := setup(t, func(c *config.Config) {
+		c.TurnstileSiteKey, c.TurnstileSecret = "site", "s3cret"
+		c.NativeToken = "tok"
+		c.TURNURLs, c.TURNSecret = []string{"turn:t.example:3478"}, "coturn"
+	})
+	wsURL := "ws" + strings.TrimPrefix(e.ts.URL, "http") + "/ws"
+
+	// Native without the shared header is refused; with it, allowed.
+	if _, resp, err := websocket.DefaultDialer.Dial(wsURL, nil); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("a native socket without NATIVE_TOKEN must be refused (err=%v)", err)
+	}
+	h := http.Header{}
+	h.Set("X-Warpdrop-Token", "tok")
+	c, _, err := websocket.DefaultDialer.Dial(wsURL, h)
+	if err != nil {
+		t.Fatalf("a native socket with NATIVE_TOKEN must pass: %v", err)
+	}
+	_ = c.Close()
+
+	// TURN credentials cost money: a browser must pass the captcha first.
+	hasTurn := func(h http.Header) bool {
+		req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/config", nil)
+		req.Header = h
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var cfg struct {
+			ICEServers []struct{ URLs []string } `json:"iceServers"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&cfg); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range cfg.ICEServers {
+			for _, u := range s.URLs {
+				if strings.HasPrefix(u, "turn:") || strings.HasPrefix(u, "turns:") {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	browser := http.Header{}
+	browser.Set("Sec-Fetch-Mode", "cors")
+	if hasTurn(browser) {
+		t.Fatal("a browser without a human pass must not get TURN credentials")
+	}
+	if !hasTurn(h) {
+		t.Fatal("a native client with NATIVE_TOKEN must still get TURN credentials")
 	}
 }

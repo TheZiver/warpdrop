@@ -24,8 +24,11 @@ const (
 )
 
 type entry struct {
-	peer chan *websocket.Conn // second arrival hands its conn to the first
-	used int                  // 0..2 sockets claimed
+	peer  chan *websocket.Conn // unbuffered: the second arrival hands its conn to the first
+	done  chan struct{}        // closed when the ticket expires or the first handler exits
+	once  sync.Once
+	timer *time.Timer
+	used  int // 0..2 sockets claimed
 }
 
 type Relay struct {
@@ -47,16 +50,34 @@ func (r *Relay) Issue() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
 	t := hex.EncodeToString(b[:])
+	e := &entry{peer: make(chan *websocket.Conn), done: make(chan struct{})}
+	e.timer = time.AfterFunc(TicketTTL, func() { r.drop(t, e) })
 	r.mu.Lock()
-	r.tickets[t] = &entry{peer: make(chan *websocket.Conn, 1)}
+	r.tickets[t] = e
 	r.mu.Unlock()
-	time.AfterFunc(TicketTTL, func() { r.drop(t) })
 	return t
 }
 
-func (r *Relay) drop(t string) {
+// drop deletes the ticket and wakes anyone still waiting on it.
+func (r *Relay) drop(t string, e *entry) {
 	r.mu.Lock()
-	delete(r.tickets, t)
+	if r.tickets[t] == e {
+		delete(r.tickets, t)
+	}
+	r.mu.Unlock()
+	if e.timer != nil {
+		e.timer.Stop()
+	}
+	e.once.Do(func() { close(e.done) })
+}
+
+// remove deletes a ticket that has been paired but leaves its done channel alone: the first
+// handler is piping and must not be interrupted.
+func (r *Relay) remove(t string, e *entry) {
+	r.mu.Lock()
+	if r.tickets[t] == e {
+		delete(r.tickets, t)
+	}
 	r.mu.Unlock()
 }
 
@@ -68,11 +89,21 @@ func (r *Relay) claim(t string) (e *entry, first, ok bool) {
 	if e == nil || e.used >= 2 {
 		return nil, false, false
 	}
-	e.used++
-	if e.used == 2 {
-		delete(r.tickets, t) // single use
+	select {
+	case <-e.done:
+		return nil, false, false
+	default:
 	}
+	e.used++
 	return e, e.used == 1, true
+}
+
+func (r *Relay) unclaim(e *entry) {
+	r.mu.Lock()
+	if e.used > 0 {
+		e.used--
+	}
+	r.mu.Unlock()
 }
 
 func (r *Relay) idle() time.Duration {
@@ -98,29 +129,51 @@ func (r *Relay) Handler(w http.ResponseWriter, req *http.Request) {
 	}
 	conn, err := r.Upgrader.Upgrade(w, req, nil)
 	if err != nil {
+		r.unclaim(e) // the ticket stays usable: a reconnect can still redeem it
 		slog.Debug("relay upgrade failed", "err", err)
 		return
 	}
 	conn.SetReadLimit(maxMessage)
-	if !first {
-		e.peer <- conn
-		return // the first handler owns the pipe
-	}
-	r.active.Add(1)
+	r.active.Add(1) // pending and paired sockets both count against MaxConns
 	defer r.active.Add(-1)
+
+	if !first {
+		if e.timer != nil {
+			e.timer.Stop() // pairing is complete; do not expire it under the pipe
+		}
+		select {
+		case e.peer <- conn:
+			r.remove(t, e) // the first handler owns the pipe; a third socket gets 404
+		case <-e.done:
+			_ = conn.Close()
+		case <-req.Context().Done():
+			_ = conn.Close()
+			r.drop(t, e) // tell the first handler to stop waiting
+		}
+		r.unclaim(e)
+		return // never pipe: the first handler owns both conns
+	}
+
+	defer r.drop(t, e)
 	select {
 	case other := <-e.peer:
 		start := time.Now()
 		slog.Info("relay paired", "active", r.active.Load())
 		r.pipe(conn, other)
 		slog.Info("relay ended", "duration", time.Since(start).Round(time.Millisecond))
-	case <-time.After(TicketTTL):
-		slog.Debug("relay: peer never arrived")
-		r.drop(t)
+	case <-e.done:
 		_ = conn.Close()
 	case <-req.Context().Done():
 		_ = conn.Close()
 	}
+}
+
+// Stats returns live relay sockets and unpaired tickets for /api/stats.
+func (r *Relay) Stats() (active int64, tickets int) {
+	r.mu.Lock()
+	tickets = len(r.tickets)
+	r.mu.Unlock()
+	return r.active.Load(), tickets
 }
 
 func (r *Relay) pipe(a, b *websocket.Conn) {
@@ -151,6 +204,7 @@ func (r *Relay) copy(dst, src *websocket.Conn) {
 		if err != nil {
 			return
 		}
+		_ = dst.SetWriteDeadline(time.Now().Add(r.idle())) // a peer that stops reading must not pin the pair
 		w, err := dst.NextWriter(mt)
 		if err != nil {
 			return

@@ -35,7 +35,6 @@ export type SenderEvent =
   | { t: "peer_removed"; id: string }
   | { t: "declined"; deviceId: string; reason: "declined" | "busy" }
 
-const MAX_AUTH_FAILURES = 3
 const FALLBACK_CONFIG: AppConfig = {
   v: 2,
   iceServers: [
@@ -82,7 +81,6 @@ export class SenderRoom {
   private secret: string
   private nearby: boolean
   private invites: ((roomId: string, token: string) => boolean)[] = [] // queued until the room exists
-  private authFailures = 0
   private stopped = false
   config: AppConfig = FALLBACK_CONFIG
 
@@ -241,13 +239,6 @@ export class SenderRoom {
     this.links.delete(id)
     this.emit({ t: "peer_removed", id })
   }
-  authFailed() {
-    if (++this.authFailures >= MAX_AUTH_FAILURES) {
-      this.sig?.send({ t: "close_room" })
-      this.fatal("Too many failed attempts: the room was closed.")
-    }
-  }
-
   cancelPeer(id: string) {
     this.links.get(id)?.cancel()
   }
@@ -356,7 +347,7 @@ class PeerLink {
         if (this.signalingGone) this.room.removePeer(this.id)
         else this.update({ status: "connecting", transport: null }) // waiting for the receiver to reconnect and resume
       } else {
-        if (r.reason === "auth_failed") this.room.authFailed()
+        // One bad receiver must not close the room for everyone else in it.
         this.update({ status: "failed", reason: REASONS[r.reason] ?? r.reason })
       }
     })

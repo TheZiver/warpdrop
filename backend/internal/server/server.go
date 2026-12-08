@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -46,6 +47,7 @@ type Server struct {
 	lobby      *ratelimit.Conns // /ws?lobby=1
 	up         websocket.Upgrader
 	verify     *ratelimit.IP
+	config     *ratelimit.IP // /api/config, which mints TURN credentials
 	spa        fs.FS
 	cloudflare *ice.Cloudflare
 }
@@ -53,7 +55,7 @@ type Server struct {
 // New builds the handler. spa may be nil (API only).
 func New(cfg config.Config, spa fs.FS) (*Server, http.Handler) {
 	s := &Server{cfg: cfg, conns: ratelimit.NewConns(maxConnsPerIP), lobby: ratelimit.NewConns(maxLobbyConnsPerIP),
-		verify: ratelimit.NewIP(20, 5), spa: spa}
+		verify: ratelimit.NewIP(20, 5), config: ratelimit.NewIP(60, 20), spa: spa}
 	if cfg.TURNKeyID != "" && cfg.TURNKeyToken != "" {
 		c := &ice.Cloudflare{KeyID: cfg.TURNKeyID, Token: cfg.TURNKeyToken}
 		if cfg.TURNBudgetGB > 0 {
@@ -94,6 +96,7 @@ func New(cfg config.Config, spa fs.FS) (*Server, http.Handler) {
 	mux.HandleFunc("GET /api/config", s.serveConfig)
 	mux.HandleFunc("POST /api/verify", s.serveVerify)
 	mux.HandleFunc("GET /api/ip", s.serveIP)
+	mux.HandleFunc("GET /api/stats", s.serveStats)
 	mux.HandleFunc("GET /.well-known/assetlinks.json", s.serveAssetLinks)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /", s.serveSPA)
@@ -110,7 +113,7 @@ func (s *Server) Janitor(stop <-chan struct{}) {
 	for {
 		select {
 		case <-t.C:
-			for _, l := range []*ratelimit.IP{s.hub.Create, s.hub.Join, s.hub.Relay, s.hub.Invite, s.hub.Lobby, s.verify} {
+			for _, l := range []*ratelimit.IP{s.hub.Create, s.hub.Join, s.hub.Relay, s.hub.Invite, s.hub.Lobby, s.verify, s.config} {
 				l.Sweep(10 * time.Minute)
 			}
 		case <-stop:
@@ -170,28 +173,31 @@ func (s *Server) checkOrigin(r *http.Request) bool {
 	return false
 }
 
-// ClientIP returns the peer IP, honoring X-Forwarded-For only when the direct peer is a trusted proxy.
-func ClientIP(r *http.Request, trusted []netip.Prefix) string {
+func peerHost(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		host = r.RemoteAddr
+		return r.RemoteAddr
 	}
-	if len(trusted) == 0 {
-		return host
-	}
-	isTrusted := func(ip string) bool {
-		a, err := netip.ParseAddr(ip)
-		if err != nil {
-			return false
-		}
-		for _, p := range trusted {
-			if p.Contains(a.Unmap()) {
-				return true
-			}
-		}
+	return host
+}
+
+func trustedPeer(r *http.Request, trusted []netip.Prefix) bool {
+	a, err := netip.ParseAddr(peerHost(r))
+	if err != nil {
 		return false
 	}
-	if !isTrusted(host) {
+	for _, p := range trusted {
+		if p.Contains(a.Unmap()) {
+			return true
+		}
+	}
+	return false
+}
+
+// ClientIP returns the peer IP, honoring X-Forwarded-For only when the direct peer is a trusted proxy.
+func ClientIP(r *http.Request, trusted []netip.Prefix) string {
+	host := peerHost(r)
+	if len(trusted) == 0 || !trustedPeer(r, trusted) {
 		return host
 	}
 	// walk X-Forwarded-For right to left; the first hop that is not a trusted proxy is the client
@@ -201,16 +207,45 @@ func ClientIP(r *http.Request, trusted []netip.Prefix) string {
 		if h == "" {
 			continue
 		}
-		if !isTrusted(h) {
+		a, err := netip.ParseAddr(h)
+		if err != nil {
+			return h
+		}
+		ok := false
+		for _, p := range trusted {
+			if p.Contains(a.Unmap()) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
 			return h
 		}
 	}
 	return host
 }
 
+// native reports whether a non-browser client may act without the Turnstile cookie.
+func (s *Server) native(r *http.Request) bool {
+	// A browser sends Origin on a WebSocket upgrade and Sec-Fetch-* on ordinary fetches.
+	// Native clients (Go, Android) send neither.
+	if r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Mode") != "" || r.Header.Get("Sec-Fetch-Site") != "" {
+		return false
+	}
+	if s.cfg.NativeToken == "" {
+		return true
+	}
+	tok := r.Header.Get("X-Warpdrop-Token")
+	if tok == "" {
+		tok = strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	}
+	return subtle.ConstantTimeCompare([]byte(tok), []byte(s.cfg.NativeToken)) == 1
+}
+
 func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
-	// A socket can create rooms, so make the caller prove they are human before the upgrade.
-	if !s.human(r) {
+	// A browser socket can create rooms, so require the Turnstile pass. CLI, desktop and Android
+	// send no Origin; NATIVE_TOKEN can make them present a shared header instead.
+	if !s.human(r) && !s.native(r) {
 		http.Error(w, "human check required", http.StatusForbidden)
 		return
 	}
@@ -236,16 +271,30 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serveConfig(w http.ResponseWriter, r *http.Request) {
-	c := ice.Build(s.cfg.STUNURLs, s.cfg.TURNURLs, s.cfg.TURNSecret, s.relay != nil, signaling.MaxReceivers, time.Now())
-	if s.cloudflare != nil {
-		if turn, err := s.cloudflare.Servers(r.Context()); err != nil {
+	ip := ClientIP(r, s.cfg.TrustedProxies)
+	if !s.config.Allow(ip) {
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+		return
+	}
+	human := s.human(r)
+	// TURN credentials cost money, so a browser must have passed the captcha first. Native clients
+	// (no Origin, optionally with NATIVE_TOKEN) may still get them; they cannot solve Turnstile.
+	turnOK := human || s.native(r)
+	var turn []string
+	secret := ""
+	if turnOK {
+		turn, secret = s.cfg.TURNURLs, s.cfg.TURNSecret
+	}
+	c := ice.Build(s.cfg.STUNURLs, turn, secret, s.relay != nil, signaling.MaxReceivers, time.Now())
+	if turnOK && s.cloudflare != nil {
+		if servers, err := s.cloudflare.Servers(r.Context()); err != nil {
 			if errors.Is(err, ice.ErrBudget) {
 				slog.Debug("cloudflare turn paused: egress budget reached")
 			} else {
 				slog.Warn("cloudflare turn credentials failed", "err", err) // fall back to coturn, if configured
 			}
 		} else {
-			c = ice.BuildWithServers(s.cfg.STUNURLs, turn, s.relay != nil, signaling.MaxReceivers)
+			c = ice.BuildWithServers(s.cfg.STUNURLs, servers, s.relay != nil, signaling.MaxReceivers)
 		}
 	}
 	c.Version = version.Version
@@ -253,7 +302,7 @@ func (s *Server) serveConfig(w http.ResponseWriter, r *http.Request) {
 		ice.Config
 		TurnstileSiteKey string `json:"turnstileSiteKey"`
 		Human            bool   `json:"human"`
-	}{Config: c, Human: s.human(r)}
+	}{Config: c, Human: human}
 	if s.captchaOn() {
 		payload.TurnstileSiteKey = s.cfg.TurnstileSiteKey
 	}
@@ -268,13 +317,44 @@ func (s *Server) serveConfig(w http.ResponseWriter, r *http.Request) {
 func (s *Server) serveIP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	country := strings.ToUpper(strings.TrimSpace(r.Header.Get("CF-IPCountry")))
-	if country == "XX" || country == "T1" {
-		country = "" // unknown, or Tor
+	country := ""
+	if trustedPeer(r, s.cfg.TrustedProxies) { // only a proxy's country header is meaningful
+		country = strings.ToUpper(strings.TrimSpace(r.Header.Get("CF-IPCountry")))
+		if country == "XX" || country == "T1" {
+			country = "" // unknown, or Tor
+		}
 	}
 	_ = json.NewEncoder(w).Encode(map[string]string{
 		"ip":      ClientIP(r, s.cfg.TrustedProxies),
 		"country": country,
+	})
+}
+
+func (s *Server) serveStats(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.StatsToken == "" {
+		http.NotFound(w, r)
+		return
+	}
+	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if subtle.ConstantTimeCompare([]byte(tok), []byte(s.cfg.StatsToken)) != 1 {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	rooms, lobbies, lobbyPeers := s.hub.Stats()
+	relayActive, relayTickets := int64(0), 0
+	if s.relay != nil {
+		relayActive, relayTickets = s.relay.Stats()
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"rooms":        rooms,
+		"lobbies":      lobbies,
+		"lobbyPeers":   lobbyPeers,
+		"wsConns":      s.conns.Total(),
+		"lobbyConns":   s.lobby.Total(),
+		"relayActive":  relayActive,
+		"relayTickets": relayTickets,
 	})
 }
 

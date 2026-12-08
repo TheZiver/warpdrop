@@ -36,9 +36,9 @@ var receiveCmd = &cobra.Command{
 (or --dir), never overwriting existing files.
 
 Examples:
-  warpdrop receive 4821-amber-otter-kite-moth
-  warpdrop receive 'https://drop.warplabs.info/r/4821#amber-otter-kite-moth' --dir ~/Downloads
-  warpdrop receive 4821-amber-otter-kite-moth --yes --zip
+  warpdrop receive 482193-amber-otter-kite-moth
+  warpdrop receive 'https://drop.warplabs.info/r/482193#amber-otter-kite-moth' --dir ~/Downloads
+  warpdrop receive 482193-amber-otter-kite-moth --yes --zip
   warpdrop receive --nearby             # show up on this network and wait for someone to send to you`,
 	Args: func(cmd *cobra.Command, args []string) error {
 		if flagRecvNearby {
@@ -60,12 +60,12 @@ func runReceive(ctx context.Context, input string) error {
 	if !flagRecvNearby {
 		var ok bool
 		if share, ok = protocol.ParseShare(input); !ok {
-			return errors.New("not a WarpDrop code or link (expected e.g. 4821-amber-otter-kite-moth)")
+			return errors.New("not a WarpDrop code or link (expected e.g. 482193-amber-otter-kite-moth)")
 		}
 	}
 	if !flagRecvNearby && share.Secret == "" { // a bare room number or a link without its #words
 		if !term.IsTerminal(int(os.Stdin.Fd())) {
-			return errors.New("the secret words are missing: pass the full code, e.g. 4821-amber-otter-kite-moth")
+			return errors.New("the secret words are missing: pass the full code, e.g. 482193-amber-otter-kite-moth")
 		}
 		fmt.Print("Secret words (four words from the sender): ")
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')

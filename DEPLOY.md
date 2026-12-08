@@ -48,6 +48,17 @@ Proxy everything on your domain to `127.0.0.1:8080` with WebSocket upgrade suppo
 
 Both samples were validated with `caddy validate` / `nginx -t`, and a transfer through the Nginx sample over TLS was byte-verified.
 
+### A different domain (fork or rebrand)
+
+The stock host appears in a few build-time places that a server setting cannot change:
+
+- `apps/android/app/src/main/AndroidManifest.xml` — the verified `https://` app-link host. Change it to your domain and serve `ANDROID_CERT_SHA256` so tapping `/r/` links opens the app.
+- `cli/internal/config/config.go` — `DefaultServer`. Either change it or rely on `WARPDROP_SERVER` / `warpdrop config set server`.
+- `README.md` examples and the install command.
+- Your Turnstile widget's hostname (the site key is public; the secret stays on the server).
+
+Native clients send no `Origin`; they keep working on a captcha-enabled host. Set `NATIVE_TOKEN` and `WARPDROP_TOKEN` if you also want to require a shared header from them.
+
 ## 3. Settings
 
 All optional. Set them in `.env` (compose passes them to the container).
@@ -58,7 +69,7 @@ All optional. Set them in `.env` (compose passes them to the container).
 | `RELAY_MAX_MBPS` | `0` | Per-connection relay speed cap in megabits per second. `0` = unlimited. |
 | `RELAY_MAX_CONNS` | `200` | Simultaneous relayed transfers (each is two sockets). |
 | `ALLOWED_ORIGINS` | empty | Extra browser origins allowed to open `/ws`, comma separated. The site's own host is always allowed. The CLI sends no origin and is always allowed. |
-| `TRUSTED_PROXIES` | `127.0.0.1,172.16.0.0/12` | Peers whose `X-Forwarded-For` is trusted, so rate limits see the real client IP. The default covers a host proxy reaching the container through Docker's bridge. **Set this to your proxy's address if it isn't on this host.** |
+| `TRUSTED_PROXIES` | `127.0.0.0/8,::1/128,172.16.0.0/12` | Peers whose `X-Forwarded-For` is trusted, so rate limits and the Nearby list see the real client IP. The default covers a host proxy reaching the container through Docker's bridge. **Set this to your proxy's address if it isn't on this host.** |
 | `RATE_LIMIT_SCALE` | `1` | Multiplies the per-IP limits (below). Raise it when many people share one address. |
 | `ANDROID_CERT_SHA256`, `ANDROID_PACKAGE` | empty, `com.biohazard786.warpdrop` | Only if you publish your own build of the Android app: its signing-certificate SHA-256 fingerprint(s), comma separated. The server then serves `/.well-known/assetlinks.json` so your share links open the app instead of the browser. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
@@ -67,7 +78,9 @@ All optional. Set them in `.env` (compose passes them to the container).
 | `TURN_URLS`, `TURN_SECRET` | empty | Self-hosted (coturn) TURN. Offered to clients only when **both** are set. |
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | empty | Cloudflare Realtime TURN. The server mints short-lived credentials; wins over coturn when both are set. |
 | `TURN_BUDGET_GB`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | empty | Optional Cloudflare TURN egress cap in GB over a rolling 30-day window. Needs an API token with Account Analytics read; the server stops TURN at 95% and falls back to the relay. |
-| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | empty | Cloudflare Turnstile human check. Set **both** to require a challenge before `/ws` (room creation and joins). One pass lasts 12 hours per browser. Leave empty and the site stays open. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | empty | Cloudflare Turnstile human check. Set **both** to require a challenge from browsers before `/ws` (room creation and joins). One pass lasts 12 hours per browser. Native clients send no `Origin` and keep working; set `NATIVE_TOKEN` to require a header from them too. Leave empty and the site stays open. |
+| `NATIVE_TOKEN` | empty | When set, non-browser clients must send `X-Warpdrop-Token` (CLI/desktop read `WARPDROP_TOKEN` from their environment). |
+| `STATS_TOKEN` | empty | Exposes `GET /api/stats` with rooms, lobby peers, WebSocket counts, and relay tickets to `Authorization: Bearer <token>`. Empty keeps it 404. |
 
 ### Rate limits
 
@@ -81,7 +94,7 @@ Behind a proxy, rate limiting is only per real user if `TRUSTED_PROXIES` is corr
 
 ```bash
 # .env, then `docker compose up -d`. The current list is at https://www.cloudflare.com/ips-v4 and /ips-v6
-TRUSTED_PROXIES=127.0.0.1,172.16.0.0/12,173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32
+TRUSTED_PROXIES=127.0.0.0/8,::1/128,172.16.0.0/12,173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32
 ```
 
 Your host proxy must keep the incoming `X-Forwarded-For` and append to it: nginx's `$proxy_add_x_forwarded_for` (see `deploy/nginx.conf.sample`) does. Caddy replaces it unless Cloudflare is trusted, so add this to the top of the Caddyfile:
@@ -123,7 +136,7 @@ The server calls Cloudflare's `generate-ice-servers` endpoint, caches the result
 
 This is best-effort, not a Cloudflare-side hard cap: Cloudflare has no spending limit for Realtime TURN, analytics can lag about 30 seconds, and traffic already in flight can briefly exceed the threshold before the revoke takes effect. A graceful shutdown revokes everything, but after a crash the previous process's credentials remain valid until their TTL (24 hours by default). The margin makes an overage very unlikely, but only not using Cloudflare TURN guarantees none.
 
-Pricing: 1 TB/month free (shared with Cloudflare's SFU), then $0.05/GB egress; STUN is free. Because `/api/config` is unauthenticated, anyone who can reach it can mint credentials — the same is true of the built-in relay. The cache limits API calls, not relay usage; watch the Cloudflare analytics if the instance is public.
+Pricing: 1 TB/month free (shared with Cloudflare's SFU), then $0.05/GB egress; STUN is free. With Turnstile enabled, a browser gets TURN credentials from `/api/config` only after passing the challenge; a native client (no `Origin`, or `NATIVE_TOKEN`) can still mint them, as can the built-in relay. The cache limits API calls, not relay usage; watch the Cloudflare analytics if the instance is public.
 
 If an unexpected bill is unacceptable, do not set `TURN_KEY_ID`/`TURN_KEY_API_TOKEN`: leave the built-in relay on (`RELAY=on`, the default) and strict NATs are handled through your own server instead.
 

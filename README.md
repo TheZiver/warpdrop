@@ -21,10 +21,10 @@ AirDrop, minus the walled garden. Send files device to device: browser, terminal
 
 ```bash
 warpdrop send report.pdf photos.zip
-#   Code:  4821-amber-otter-kite-moth
-#   Link:  https://drop.warplabs.info/r/4821#amber-otter-kite-moth
+#   Code:  482193-amber-otter-kite-moth
+#   Link:  https://drop.warplabs.info/r/482193#amber-otter-kite-moth
 
-warpdrop receive 4821-amber-otter-kite-moth
+warpdrop receive 482193-amber-otter-kite-moth
 ```
 
 Mix and match freely. Terminal to browser, phone to laptop, whatever. They all speak the same protocol.

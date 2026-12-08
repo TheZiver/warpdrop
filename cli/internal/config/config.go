@@ -99,6 +99,9 @@ func (c Config) Fetch(ctx context.Context) (Server, error) {
 	if err != nil {
 		return Server{}, err
 	}
+	if t := os.Getenv("WARPDROP_TOKEN"); t != "" { // NATIVE_TOKEN: get the TURN-bearing config
+		req.Header.Set("X-Warpdrop-Token", t)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return Server{}, fmt.Errorf("cannot reach %s: %w", c.Server, err)

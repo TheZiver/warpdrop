@@ -68,7 +68,10 @@ export class ReceiverClient {
   private config: AppConfig = FALLBACK_CONFIG
   private sig: Signaling | null = null
   private state = new ReceiveState()
-  private sink = new DownloadSink(() => this.state.files)
+  private sink = new DownloadSink(
+    () => this.state.files,
+    (e) => this.end("failed", e.message),
+  )
   private decide: ((accept: boolean) => void) | null = null
   private rtc: RtcPeer | null = null
   private session: ReceiverSession | null = null

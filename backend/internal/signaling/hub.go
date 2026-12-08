@@ -174,19 +174,15 @@ func (h *Hub) create(c *Client, m in) {
 	c.send(msg(map[string]any{"t": "room_created", "room_id": id, "token": r.token}))
 }
 
-// newID picks a free 4-digit ID, widening to 6 digits when 4-digit picks keep colliding.
+// newID picks a free 6-digit ID. Six digits make guessing a live room impractical at the join
+// rate limit, without hurting the read-it-out-loud share code.
 func (h *Hub) newID() string {
-	for _, digits := range []int{4, 6} {
-		max := big.NewInt(1)
-		for i := 0; i < digits; i++ {
-			max.Mul(max, big.NewInt(10))
-		}
-		for try := 0; try < 20; try++ {
-			n, _ := rand.Int(rand.Reader, max)
-			id := fmt.Sprintf("%0*d", digits, n.Int64())
-			if h.rooms[id] == nil {
-				return id
-			}
+	max := big.NewInt(1_000_000)
+	for try := 0; try < 100; try++ {
+		n, _ := rand.Int(rand.Reader, max)
+		id := fmt.Sprintf("%06d", n.Int64())
+		if h.rooms[id] == nil {
+			return id
 		}
 	}
 	return ""
@@ -359,9 +355,18 @@ func (h *Hub) closeRoom(r *Room, reason string) {
 	slog.Info("room closed", "reason", reason, "receivers", len(r.receivers), "rooms", len(h.rooms))
 }
 
-// Stats is used by tests and health output.
+// Rooms is used by tests and health output.
 func (h *Hub) Rooms() int {
+	rooms, _, _ := h.Stats()
+	return rooms
+}
+
+// Stats returns room and nearby-lobby counts for /api/stats.
+func (h *Hub) Stats() (rooms, lobbies, lobbyPeers int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return len(h.rooms)
+	for _, l := range h.lobbies {
+		lobbyPeers += len(l)
+	}
+	return len(h.rooms), len(h.lobbies), lobbyPeers
 }

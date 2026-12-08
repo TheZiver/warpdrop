@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -68,8 +69,9 @@ func validHumanPass(secret, pass string, now time.Time) bool {
 	return hmac.Equal([]byte(sig), []byte(humanSignature(secret, exp)))
 }
 
-func secureRequest(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+func secureRequest(r *http.Request, trusted []netip.Prefix) bool {
+	// X-Forwarded-Proto is set by the proxy; trust it only from a peer we already trust.
+	return r.TLS != nil || (trustedPeer(r, trusted) && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"))
 }
 
 // serveVerify exchanges a Turnstile token for a signed pass cookie.
@@ -133,7 +135,7 @@ func (s *Server) serveVerify(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   int(humanTTL.Seconds()),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   secureRequest(r),
+		Secure:   secureRequest(r, s.cfg.TrustedProxies),
 	})
 	_, _ = w.Write([]byte(`{"ok":true}`))
 }

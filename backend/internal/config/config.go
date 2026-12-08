@@ -34,18 +34,23 @@ type Config struct {
 	// /.well-known/assetlinks.json so share links open the app. Empty = the file is not served.
 	AndroidPackage    string
 	AndroidCertSHA256 []string
-	// Cloudflare Turnstile. When both are set, /ws needs a signed human pass minted by /api/verify.
+	// Cloudflare Turnstile. When both are set, browser /ws upgrades need a signed human pass minted
+	// by /api/verify. Native clients (no Origin) pass; set NativeToken to also require a header from them.
 	TurnstileSiteKey string
 	TurnstileSecret  string
-	LogLevel         string // debug|info|warn|error (default info)
-	LogFormat        string // json|text (default json)
+	// NativeToken, when set, is the X-Warpdrop-Token a non-browser client must send.
+	NativeToken string
+	// StatsToken exposes GET /api/stats to a caller with this bearer token; empty keeps it 404.
+	StatsToken string
+	LogLevel   string // debug|info|warn|error (default info)
+	LogFormat  string // json|text (default json)
 }
 
 func Load() Config {
 	return Config{
 		Port:                get("PORT", "8080"),
 		AllowedOrigins:      list(os.Getenv("ALLOWED_ORIGINS")),
-		TrustedProxies:      prefixes(os.Getenv("TRUSTED_PROXIES")),
+		TrustedProxies:      prefixesOr(os.Getenv("TRUSTED_PROXIES"), "127.0.0.0/8,::1/128,172.16.0.0/12"),
 		RelayEnabled:        !strings.EqualFold(get("RELAY", "on"), "off"),
 		RelayMaxMbps:        atoi(os.Getenv("RELAY_MAX_MBPS"), 0),
 		RelayMaxConns:       atoi(os.Getenv("RELAY_MAX_CONNS"), 200),
@@ -62,6 +67,8 @@ func Load() Config {
 		AndroidCertSHA256:   list(os.Getenv("ANDROID_CERT_SHA256")),
 		TurnstileSiteKey:    os.Getenv("TURNSTILE_SITE_KEY"),
 		TurnstileSecret:     os.Getenv("TURNSTILE_SECRET"),
+		NativeToken:         os.Getenv("NATIVE_TOKEN"),
+		StatsToken:          os.Getenv("STATS_TOKEN"),
 		LogLevel:            get("LOG_LEVEL", "info"),
 		LogFormat:           get("LOG_FORMAT", "json"),
 	}
@@ -96,6 +103,14 @@ func listOr(s, def string) []string {
 		return l
 	}
 	return list(def)
+}
+
+// prefixesOr is prefixes, falling back to def when the variable is unset (or parses to nothing).
+func prefixesOr(s, def string) []netip.Prefix {
+	if out := prefixes(s); len(out) > 0 {
+		return out
+	}
+	return prefixes(def)
 }
 
 // prefixes parses CIDRs or bare IPs; invalid entries are skipped.

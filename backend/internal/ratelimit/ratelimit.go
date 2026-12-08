@@ -76,3 +76,13 @@ func (c *Conns) Release(ip string) {
 		delete(c.n, ip)
 	}
 }
+
+// Total is the number of live connections, for /api/stats.
+func (c *Conns) Total() (n int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, v := range c.n {
+		n += v
+	}
+	return n
+}

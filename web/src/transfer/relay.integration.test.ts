@@ -25,7 +25,7 @@ let ready = false
 beforeAll(async () => {
   try {
     const dir = mkdtempSync(join(tmpdir(), "wd-"))
-    const bin = join(dir, "server")
+    const bin = join(dir, process.platform === "win32" ? "server.exe" : "server")
     execFileSync("go", ["build", "-o", bin, "./cmd/server"], { cwd: BACKEND, stdio: "pipe" })
     const port = 20000 + Math.floor(Math.random() * 20000)
     proc = spawn(bin, [], { env: { ...process.env, PORT: String(port) }, stdio: "ignore" })

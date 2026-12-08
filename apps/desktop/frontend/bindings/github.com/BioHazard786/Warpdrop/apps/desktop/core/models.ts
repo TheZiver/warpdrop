@@ -97,6 +97,11 @@ export interface Transfer {
     "done": boolean;
 
     /**
+     * monotonic: the UI ignores an event older than the one it has
+     */
+    "seq": number;
+
+    /**
      * unix ms
      */
     "started": number;

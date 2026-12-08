@@ -420,7 +420,7 @@ function CodeForm() {
                   id="code"
                   value={typed}
                   onChange={(e) => setTyped(e.target.value)}
-                  placeholder="4821-amber-otter-kite-moth"
+                  placeholder="482193-amber-otter-kite-moth"
                   autoComplete="off"
                   spellCheck={false}
                   className="font-mono"

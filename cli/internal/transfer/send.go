@@ -14,8 +14,6 @@ import (
 	"github.com/BioHazard786/Warpdrop/cli/internal/signaling"
 )
 
-const maxAuthFailures = 3
-
 // lastRoom lets tests sever live transports like a network drop would.
 var lastRoom atomic.Pointer[room]
 
@@ -74,9 +72,8 @@ type room struct {
 	token  string
 	links  map[string]*link
 
-	sessions  sync.WaitGroup // live RunSender goroutines: on shutdown they send "cancelled" before we close anything
-	authFails atomic.Int32
-	fatal     chan error
+	sessions sync.WaitGroup // live RunSender goroutines: on shutdown they send "cancelled" before we close anything
+	fatal    chan error
 }
 
 // RunSend creates a room and serves every receiver that joins until ctx is cancelled or the room dies.
@@ -267,16 +264,6 @@ func (r *room) link(id string) *link {
 	return r.links[id]
 }
 
-func (r *room) authFailed() {
-	if int(r.authFails.Add(1)) >= maxAuthFailures {
-		r.send(map[string]any{"t": "close_room"})
-		select {
-		case r.fatal <- errors.New("too many failed attempts: the room was closed"):
-		default:
-		}
-	}
-}
-
 func (r *room) shutdown() {
 	r.mu.Lock()
 	links := make([]*link, 0, len(r.links))
@@ -441,9 +428,7 @@ func (l *link) attach(t protocol.Transport, from *protocol.RTCPeer) {
 				l.update(func(v *PeerView) { v.Status, v.Transport = "connecting", "" })
 			}
 		default:
-			if res.Reason == protocol.ReasonAuthFailed {
-				l.r.authFailed()
-			}
+			// One bad receiver must not close the room for everyone else in it.
 			why := reasonText[res.Reason]
 			l.update(func(v *PeerView) { v.Status, v.Reason = "failed", why })
 		}

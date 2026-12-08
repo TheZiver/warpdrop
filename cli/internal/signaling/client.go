@@ -4,6 +4,8 @@ package signaling
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"os"
 	"sync"
 
 	"github.com/gorilla/websocket"
@@ -37,7 +39,11 @@ type Client struct {
 }
 
 func Dial(ctx context.Context, url string) (*Client, error) {
-	conn, _, err := websocket.DefaultDialer.DialContext(ctx, url, nil)
+	h := http.Header{}
+	if t := os.Getenv("WARPDROP_TOKEN"); t != "" { // NATIVE_TOKEN on a captcha-enabled server
+		h.Set("X-Warpdrop-Token", t)
+	}
+	conn, _, err := websocket.DefaultDialer.DialContext(ctx, url, h)
 	if err != nil {
 		return nil, err
 	}

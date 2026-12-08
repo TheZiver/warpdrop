@@ -42,6 +42,7 @@ type Transfer struct {
 	Files     []File `json:"files"`
 	Error     string `json:"error"`
 	Done      bool   `json:"done"`
+	Seq       int64  `json:"seq"`     // monotonic: the UI ignores an event older than the one it has
 	Started   int64  `json:"started"` // unix ms
 	// Paths are where received files were saved, by file index: a clash gets "name (1).ext", so not always Files' names.
 	Paths []string `json:"paths"`
@@ -70,8 +71,9 @@ type Config struct {
 type rec struct {
 	t      Transfer
 	cancel func()
-	decide chan bool // receive: the user's answer to the offer
+	decide chan bool // receive: the user's answer to the latest offer
 	prefix []int64
+	seq    int64
 }
 
 type Engine struct {
@@ -284,8 +286,8 @@ func (e *Engine) add(kind string, files []File, cancel func()) string {
 	e.mu.Lock()
 	e.seq++
 	id := fmt.Sprintf("t%d", e.seq)
-	r := &rec{cancel: cancel, decide: make(chan bool, 1)}
-	r.t = Transfer{ID: id, Kind: kind, Status: "connecting", Files: files, Total: sum(files), Started: time.Now().UnixMilli()}
+	r := &rec{cancel: cancel, decide: make(chan bool, 1), seq: 1}
+	r.t = Transfer{ID: id, Kind: kind, Status: "connecting", Files: files, Total: sum(files), Seq: 1, Started: time.Now().UnixMilli()}
 	e.transfers[id] = r
 	e.order = append(e.order, id)
 	t := r.t
@@ -296,7 +298,9 @@ func (e *Engine) add(kind string, files []File, cancel func()) string {
 
 func (e *Engine) setCancel(id string, c func()) {
 	e.mu.Lock()
-	e.transfers[id].cancel = c
+	if r := e.transfers[id]; r != nil {
+		r.cancel = c
+	}
 	e.mu.Unlock()
 }
 
@@ -309,6 +313,8 @@ func (e *Engine) update(id string, f func(*rec)) {
 		return
 	}
 	f(r)
+	r.seq++
+	r.t.Seq = r.seq
 	t := r.t
 	e.mu.Unlock()
 	e.emit("transfer", t)
@@ -421,16 +427,19 @@ func (l *sender) OnPeer(id, device, transport, status, reason string, sent, tota
 	if status == "waiting" {
 		sas = l.job.SAS(id)
 	}
+	oneShot := false
 	l.e.update(l.id, func(r *rec) {
 		r.t.Peer, r.t.Transport, r.t.Status, r.t.Sent, r.t.Error = device, transport, status, sent, reason
 		if sas != "" {
 			r.t.SAS = sas
 		}
-		if status == "done" {
-			r.t.Done = true
+		// A nearby send has exactly one receiver, so its completion ends the job. A link-mode room
+		// admits up to MaxReceivers: cancelling on the first "done" would kill everyone still downloading.
+		if status == "done" && r.t.Nearby {
+			r.t.Done, oneShot = true, true
 		}
 	})
-	if status == "done" {
+	if oneShot {
 		go func() { time.Sleep(300 * time.Millisecond); l.job.Cancel() }() // let the last frames land, then close the room
 	}
 }
@@ -500,7 +509,10 @@ func (r *receiver) OnOffer(o *mobile.Offer) bool {
 	var ch chan bool
 	r.e.update(id, func(x *rec) {
 		x.t.Peer, x.t.SAS, x.t.Files, x.t.Total, x.t.Status = o.Sender(), o.SAS(), fs, sum(fs), "offered"
-		x.prefix, ch = prefixes(fs), x.decide
+		// A fresh answer channel per offer: an answer left over from an earlier offer or a cancel
+		// must not silently decide this one.
+		ch = make(chan bool, 1)
+		x.prefix, x.decide = prefixes(fs), ch
 	})
 	if ch == nil {
 		return false
@@ -548,11 +560,16 @@ func (e *Engine) Respond(id string, accept bool) {
 	e.mu.Lock()
 	r := e.transfers[id]
 	e.mu.Unlock()
-	if r != nil {
-		select {
-		case r.decide <- accept:
-		default:
-		}
+	if r == nil || r.decide == nil {
+		return
+	}
+	select { // a repeated answer replaces the previous one instead of being dropped
+	case <-r.decide:
+	default:
+	}
+	select {
+	case r.decide <- accept:
+	default:
 	}
 }
 
@@ -561,6 +578,10 @@ func (e *Engine) Cancel(id string) {
 	e.mu.Lock()
 	r := e.transfers[id]
 	ignore := r == nil || (r.cancel == nil && r.t.Status != "offered")
+	offered, decide := r != nil && r.t.Status == "offered", chan bool(nil)
+	if r != nil {
+		decide = r.decide
+	}
 	e.mu.Unlock()
 	if ignore {
 		return
@@ -570,9 +591,11 @@ func (e *Engine) Cancel(id string) {
 			x.t.Status = "cancelled"
 		}
 	})
-	select { // a pending offer ends with "no"
-	case r.decide <- false:
-	default:
+	if offered && decide != nil { // a pending offer ends with "no"; never leave a stale answer behind
+		select {
+		case decide <- false:
+		default:
+		}
 	}
 	if r.cancel != nil {
 		r.cancel()

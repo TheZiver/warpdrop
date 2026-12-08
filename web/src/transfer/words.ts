@@ -25,7 +25,7 @@ export function isValidSecret(s: string): boolean {
   return p.length === 4 && p.every((w) => WORD_SET.has(w))
 }
 
-/** Parse "4821-amber-otter-kite-moth" or a full link like https://host/r/4821#amber-otter-kite-moth. */
+/** Parse "482193-amber-otter-kite-moth" or a full link like https://host/r/482193#amber-otter-kite-moth. */
 export function parseShare(input: string): { roomId: string; secret: string | null } | null {
   const s = input.trim()
   const link = /\/r\/(\d{4,6})(?:#([a-z-]+))?\s*$/.exec(s)

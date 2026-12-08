@@ -19,8 +19,8 @@ services:
       RELAY_MAX_CONNS: ${RELAY_MAX_CONNS:-200}
       # extra browser origins allowed to open /ws (same host is always allowed)
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
-      # peers whose X-Forwarded-For is trusted: loopback plus Docker's bridge ranges, where a host proxy appears from
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,172.16.0.0/12}
+      # peers whose X-Forwarded-For is trusted: loopback (IPv4 and IPv6) plus Docker's bridge, where a host proxy appears from
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.0/8,::1/128,172.16.0.0/12}
       STUN_URLS: ${STUN_URLS:-stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun.cloudflare.com:3478}
       # TURN is used only when BOTH of these are set
       TURN_URLS: ${TURN_URLS:-}
@@ -35,6 +35,13 @@ services:
       # Android app: signing-cert SHA-256(s) so share links open the app (served at /.well-known/assetlinks.json)
       ANDROID_PACKAGE: ${ANDROID_PACKAGE:-com.biohazard786.warpdrop}
       ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
+      # Cloudflare Turnstile: set BOTH to require a browser challenge before /ws; native clients (no Origin) pass
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      # optional shared header native clients must send when Turnstile is on
+      NATIVE_TOKEN: ${NATIVE_TOKEN:-}
+      # optional GET /api/stats bearer token; empty keeps it 404
+      STATS_TOKEN: ${STATS_TOKEN:-}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

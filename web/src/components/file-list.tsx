@@ -18,6 +18,8 @@ const SHOWN = 50
 
 export type FileState = "idle" | "uploading" | "done"
 export type FileItem = {
+  /** protocol file id, when known: a stable React key across removals */
+  id?: number
   name: string
   size: number
   type?: string
@@ -26,6 +28,13 @@ export type FileItem = {
   /** blob URL thumbnail, sender side only */
   preview?: string
 }
+
+const keyOf = (f: FileItem) =>
+  f.id !== undefined
+    ? `id:${f.id}`
+    : f.preview
+      ? `preview:${f.preview}`
+      : `name:${f.name}\u0000${f.size}\u0000${f.type ?? ""}`
 
 const Check = () => (
   <AttachmentActions className="text-muted-foreground">
@@ -46,11 +55,12 @@ const Remove = ({ name, onClick }: { name: string; onClick: () => void }) => (
 )
 
 function Media({ f, state }: { f: FileItem; state: FileState }) {
-  const [broken, setBroken] = useState(false) // e.g. HEIC, which most browsers can't decode
-  if (f.preview && !broken)
+  // Track which preview failed, not a boolean: a new file in this slot must get a fair try.
+  const [broken, setBroken] = useState<string>()
+  if (f.preview && broken !== f.preview)
     return (
       <AttachmentMedia variant="image">
-        <img src={f.preview} alt="" onError={() => setBroken(true)} />
+        <img src={f.preview} alt="" onError={() => setBroken(f.preview)} />
       </AttachmentMedia>
     )
   return (
@@ -82,8 +92,8 @@ export function FileList({
     <div className="flex flex-col gap-3">
       {images.length > 0 && (
         <AttachmentGroup>
-          {images.map(({ f, i, s }) => (
-            <Attachment key={i} orientation="vertical" state={s} title={f.title ?? f.name}>
+          {images.map(({ f, s }) => (
+            <Attachment key={keyOf(f)} orientation="vertical" state={s} title={f.title ?? f.name}>
               <Media f={f} state={s} />
               <AttachmentContent>
                 <AttachmentTitle>{f.name}</AttachmentTitle>
@@ -100,8 +110,8 @@ export function FileList({
       {docs.length > 0 && (
         <div className="scroll-fade-y no-scrollbar max-h-72 overflow-y-auto">
           <div className="flex flex-col gap-2">
-            {docs.map(({ f, i, s }) => (
-              <Attachment key={i} state={s} className="w-full" title={f.title ?? f.name}>
+            {docs.map(({ f, s }) => (
+              <Attachment key={keyOf(f)} state={s} className="w-full" title={f.title ?? f.name}>
                 <Media f={f} state={s} />
                 <AttachmentContent>
                   <AttachmentTitle>{f.name}</AttachmentTitle>

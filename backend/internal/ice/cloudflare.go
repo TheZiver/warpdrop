@@ -56,21 +56,24 @@ type issuedCred struct {
 }
 
 func (c *Cloudflare) Servers(ctx context.Context) ([]Server, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.Budget > 0 {
-		if err := c.checkBudgetLocked(ctx); err != nil {
+		if err := c.checkBudget(ctx); err != nil {
 			return nil, err
 		}
 	}
 	now := c.now()
+	c.mu.Lock()
 	if len(c.cached) > 0 && now.Before(c.expires) {
-		return c.cached, nil
+		out := c.cached
+		c.mu.Unlock()
+		return out, nil
 	}
 	ttl := c.TTL
 	if ttl <= 0 {
 		ttl = 24 * time.Hour
 	}
+	c.mu.Unlock()
+
 	body, err := json.Marshal(map[string]int{"ttl": int(ttl.Seconds())})
 	if err != nil {
 		return nil, err
@@ -99,6 +102,8 @@ func (c *Cloudflare) Servers(ctx context.Context) ([]Server, error) {
 	if len(out.ICEServers) == 0 {
 		return nil, fmt.Errorf("cloudflare turn: no iceServers in response")
 	}
+	now = c.now()
+	c.mu.Lock()
 	for _, s := range out.ICEServers {
 		if s.Username != "" {
 			c.issued = append(c.issued, issuedCred{username: s.Username, expires: now.Add(ttl)})
@@ -107,46 +112,53 @@ func (c *Cloudflare) Servers(ctx context.Context) ([]Server, error) {
 	c.cached = out.ICEServers
 	// Refresh well before expiry, so a slow API call never hands out dead credentials.
 	c.expires = now.Add(ttl / 2)
+	c.mu.Unlock()
 	return out.ICEServers, nil
 }
 
 // Enforce checks usage and revokes outstanding credentials when the budget is reached.
 // Call it periodically so a transfer cannot keep spending while nobody loads a page.
 func (c *Cloudflare) Enforce(ctx context.Context) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.Budget <= 0 {
-		return nil
-	}
-	return c.checkBudgetLocked(ctx)
+	return c.checkBudget(ctx)
 }
 
 // RevokeAll revokes every credential this process issued. Call it on shutdown so a
 // restart does not leave usable credentials behind.
 func (c *Cloudflare) RevokeAll(ctx context.Context) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.revokeAllLocked(ctx)
+	return c.revokeAll(ctx)
 }
 
-func (c *Cloudflare) checkBudgetLocked(ctx context.Context) error {
+func (c *Cloudflare) checkBudget(ctx context.Context) error {
+	if c.Budget <= 0 {
+		return nil
+	}
 	now := c.now()
+	c.mu.Lock()
 	c.pruneIssuedLocked(now)
-	if c.checked.IsZero() || now.Sub(c.checked) >= usageTTL {
-		used, err := c.usage(ctx, now)
+	fresh := !c.checked.IsZero() && now.Sub(c.checked) < usageTTL
+	c.mu.Unlock()
+	if !fresh {
+		used, err := c.usage(ctx, now) // network call: never under c.mu
 		if err != nil {
 			return err
 		}
+		c.mu.Lock()
 		c.used, c.checked = used, now
+		c.mu.Unlock()
 	}
-	if c.used+c.Margin < c.Budget {
-		c.blocked = false
+	c.mu.Lock()
+	c.pruneIssuedLocked(now)
+	over := c.used+c.Margin >= c.Budget
+	c.blocked = over
+	if !over {
+		c.mu.Unlock()
 		return nil
 	}
-	c.blocked = true
 	c.cached = nil
-	if len(c.issued) > 0 {
-		if err := c.revokeAllLocked(ctx); err != nil {
+	needRevoke := len(c.issued) > 0
+	c.mu.Unlock()
+	if needRevoke {
+		if err := c.revokeAll(ctx); err != nil {
 			return fmt.Errorf("%w: %v", ErrBudget, err)
 		}
 	}
@@ -224,18 +236,35 @@ func (c *Cloudflare) usage(ctx context.Context, now time.Time) (int64, error) {
 	return total, nil
 }
 
-func (c *Cloudflare) revokeAllLocked(ctx context.Context) error {
+func (c *Cloudflare) revokeAll(ctx context.Context) error {
+	c.mu.Lock()
+	creds := append([]issuedCred(nil), c.issued...)
+	c.mu.Unlock()
+	if len(creds) == 0 {
+		return nil
+	}
 	var firstErr error
-	kept := c.issued[:0]
-	for _, cred := range c.issued {
+	revoked := map[string]bool{}
+	for _, cred := range creds {
 		if err := c.revoke(ctx, cred.username); err != nil {
-			kept = append(kept, cred)
 			if firstErr == nil {
 				firstErr = err
 			}
+			continue
 		}
+		revoked[cred.username] = true
 	}
-	c.issued = kept
+	if len(revoked) > 0 {
+		c.mu.Lock()
+		kept := c.issued[:0]
+		for _, cred := range c.issued {
+			if !revoked[cred.username] {
+				kept = append(kept, cred)
+			}
+		}
+		c.issued = kept
+		c.mu.Unlock()
+	}
 	return firstErr
 }
 
