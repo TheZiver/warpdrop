@@ -1,3 +1,6 @@
+//go:build !windows
+
+// The tests hand duplicated file descriptors to the native sink; syscall.Dup is Unix-only.
 package mobile
 
 import (

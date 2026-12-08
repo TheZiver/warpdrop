@@ -228,7 +228,7 @@ func (r *room) handle(m signaling.Message) error {
 		if old != nil {
 			old.dispose(false)
 		}
-		l.startRTC()
+		l.startRTC(false) // direct first: TURN is only added when the receiver retries
 	case "peer_left":
 		if l := r.link(m.PeerID); l != nil {
 			l.onSignalingLeft()
@@ -326,9 +326,9 @@ func (l *link) update(f func(*PeerView)) {
 	}
 }
 
-func (l *link) startRTC() {
+func (l *link) startRTC(turn bool) {
 	peer, err := protocol.NewRTCPeer(protocol.RTCPeerOptions{
-		ICEServers: l.r.srv.ICE(),
+		ICEServers: l.r.srv.ICE(turn),
 		Offerer:    true,
 		SendSignal: func(s protocol.Signal) { l.r.send(map[string]any{"t": "signal", "to": l.id, "payload": s}) },
 	})
@@ -357,7 +357,7 @@ func (l *link) onSignal(s protocol.Signal) {
 		l.mu.Lock()
 		l.gen++ // whatever session is running is about to be replaced
 		l.mu.Unlock()
-		l.startRTC()
+		l.startRTC(s.Turn)
 		return
 	}
 	l.mu.Lock()

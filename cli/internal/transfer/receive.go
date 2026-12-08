@@ -256,22 +256,34 @@ func (c *receiveClient) establish(ctx context.Context, resuming bool) (protocol.
 		c.status("negotiating", "")
 	}
 	if !c.cfg.ForceRelay {
-		peer, err := protocol.NewRTCPeer(protocol.RTCPeerOptions{
-			ICEServers: c.srv.ICE(),
-			SendSignal: func(s protocol.Signal) { c.send(map[string]any{"t": "signal", "to": "sender", "payload": s}) },
-		})
-		if err == nil {
+		// Direct first, TURN only on a retry: a TURN pair usually wins the ICE race, so offering it
+		// up front would relay transfers that could have gone direct.
+		canTurn := c.srv.HasTurn()
+		attempts := 1
+		if canTurn || !c.srv.Relay {
+			attempts = 2 // a second direct try costs nothing when the relay is the only fallback
+		}
+		for i := 0; i < attempts; i++ {
+			turn := canTurn && i > 0
+			peer, err := protocol.NewRTCPeer(protocol.RTCPeerOptions{
+				ICEServers: c.srv.ICE(turn),
+				SendSignal: func(s protocol.Signal) { c.send(map[string]any{"t": "signal", "to": "sender", "payload": s}) },
+			})
+			if err != nil {
+				break
+			}
 			c.rtc.Store(peer)
-			if resuming {
-				c.send(map[string]any{"t": "signal", "to": "sender", "payload": protocol.Signal{Kind: "restart"}}) // sender builds a fresh offer
+			// The sender builds a fresh offer; on the first attempt it already made one when we joined.
+			if resuming || i > 0 {
+				c.send(map[string]any{"t": "signal", "to": "sender", "payload": protocol.Signal{Kind: "restart", Turn: turn}})
 			}
 			if t, err := peer.Ready(ctx, rtcTimeout); err == nil {
 				return t, nil
 			}
 			peer.Close()
-		}
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 		}
 	}
 	if !c.srv.Relay {

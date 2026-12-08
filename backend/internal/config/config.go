@@ -54,7 +54,7 @@ func Load() Config {
 		RelayEnabled:        !strings.EqualFold(get("RELAY", "on"), "off"),
 		RelayMaxMbps:        atoi(os.Getenv("RELAY_MAX_MBPS"), 0),
 		RelayMaxConns:       atoi(os.Getenv("RELAY_MAX_CONNS"), 200),
-		STUNURLs:            listOr(os.Getenv("STUN_URLS"), "stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun.cloudflare.com:3478"),
+		STUNURLs:            listOr(os.Getenv("STUN_URLS"), "stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun.cloudflare.com:3478,stun:stun.nextcloud.com:443"),
 		TURNURLs:            list(os.Getenv("TURN_URLS")),
 		TURNSecret:          os.Getenv("TURN_SECRET"),
 		TURNKeyID:           os.Getenv("TURN_KEY_ID"),

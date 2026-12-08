@@ -163,7 +163,8 @@ func (t *RTCTransport) Close() error {
 type Signal struct {
 	Kind      string                   `json:"kind"` // offer | answer | candidate | restart
 	SDP       string                   `json:"sdp,omitempty"`
-	Candidate *webrtc.ICECandidateInit `json:"candidate"` // null marks end of candidates
+	Candidate *webrtc.ICECandidateInit `json:"candidate"`      // null marks end of candidates
+	Turn      bool                     `json:"turn,omitempty"` // restart: the asker now allows TURN
 }
 
 type RTCPeerOptions struct {

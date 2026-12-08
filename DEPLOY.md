@@ -74,7 +74,7 @@ All optional. Set them in `.env` (compose passes them to the container).
 | `ANDROID_CERT_SHA256`, `ANDROID_PACKAGE` | empty, `com.biohazard786.warpdrop` | Only if you publish your own build of the Android app: its signing-certificate SHA-256 fingerprint(s), comma separated. The server then serves `/.well-known/assetlinks.json` so your share links open the app instead of the browser. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `LOG_FORMAT` | `json` | `json` for production, `text` for plain key=value lines, `color` for tinted local output (no colors when not a terminal). |
-| `STUN_URLS` | Google (two) + Cloudflare | STUN servers, comma separated. Several give redundancy when one is blocked or slow. |
+| `STUN_URLS` | Google (two) + Cloudflare + Nextcloud (443) | STUN servers, comma separated. Several give redundancy when one is blocked or slow; the 443 one works where 19302/3478 are filtered. |
 | `TURN_URLS`, `TURN_SECRET` | empty | Self-hosted (coturn) TURN. Offered to clients only when **both** are set. |
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | empty | Cloudflare Realtime TURN. The server mints short-lived credentials; wins over coturn when both are set. |
 | `TURN_BUDGET_GB`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | empty | Optional Cloudflare TURN egress cap in GB over a rolling 30-day window. Needs an API token with Account Analytics read; the server stops TURN at 95% and falls back to the relay. |

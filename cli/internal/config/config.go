@@ -83,12 +83,42 @@ type Server struct {
 	Version      string `json:"version"` // empty on servers older than 2.1
 }
 
-func (s Server) ICE() []webrtc.ICEServer {
+// ICE returns the server's ICE servers. With turn false the TURN entries are left out, so the
+// first attempt cannot be relayed and a direct path wins whenever one exists.
+func (s Server) ICE(turn bool) []webrtc.ICEServer {
 	out := make([]webrtc.ICEServer, 0, len(s.ICEServers))
 	for _, i := range s.ICEServers {
+		if !turn && allTURN(i.URLs) {
+			continue
+		}
 		out = append(out, webrtc.ICEServer{URLs: i.URLs, Username: i.Username, Credential: i.Credential})
 	}
 	return out
+}
+
+// HasTurn reports whether the server offered TURN at all.
+func (s Server) HasTurn() bool {
+	for _, i := range s.ICEServers {
+		if allTURN(i.URLs) {
+			return true
+		}
+	}
+	return false
+}
+
+// allTURN is true when every URL of an entry is TURN; an entry with any other URL is kept, the
+// same rule the browser uses.
+func allTURN(urls []string) bool {
+	if len(urls) == 0 {
+		return false
+	}
+	for _, u := range urls {
+		l := strings.ToLower(u)
+		if !strings.HasPrefix(l, "turn:") && !strings.HasPrefix(l, "turns:") {
+			return false
+		}
+	}
+	return true
 }
 
 // Fetch loads the server's settings. A server too old to have /api/config is an error: v1 servers cannot speak protocol v2.

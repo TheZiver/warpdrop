@@ -23,7 +23,7 @@ Every JSON frame, signaling or transfer, carries its type in `t`. The sender's p
 | client → server | `create_room {v:2, client}` |
 | server → sender | `room_created {room_id, token}` |
 | sender → server | `resume_room {room_id, token}` → `room_resumed {room_id, peers:[peer_id]}`. After a drop the room lives 30 s, then receivers get `room_closed`. |
-| sender → server | `close_room` (e.g. after 3 failed authentications) → everyone gets `room_closed` |
+| sender → server | `close_room` (the sender stopped sharing) → everyone gets `room_closed` |
 | receiver → server | `join_room {v:2, room_id, client}` |
 | server → receiver | `joined {peer_id}` |
 | server → sender | `peer_joined {peer_id, client}` |
@@ -33,6 +33,11 @@ Every JSON frame, signaling or transfer, carries its type in `t`. The sender's p
 
 Nearby lobby messages are in section 7. Error codes: `not_found | room_full | rate_limited | bad_request | unsupported_version | relay_disabled`.
 Limits: 1 sender, up to 10 receivers per room; one room per connection.
+
+`signal` payloads are `offer`, `answer`, `candidate` and `restart {turn?}`. The first attempt is
+direct-only; when it times out the receiver sends `restart {turn:true}` and both sides rebuild with
+the server's TURN servers. TURN pairs usually win the ICE race, so this keeps transfers direct
+whenever a direct path exists.
 
 ### Relay `/relay/<ticket>`
 
